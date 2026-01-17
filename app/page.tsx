@@ -17,13 +17,14 @@ export default function Dashboard() {
   const [isDark, setIsDark] = useState(false)
 
   useEffect(() => {
-    // Check for saved preference or system preference on mount
+    // Check for saved preference only - default to light mode
     const saved = localStorage.getItem("theme")
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
-    const shouldBeDark = saved === "dark" || (!saved && prefersDark)
+    const shouldBeDark = saved === "dark"
     setIsDark(shouldBeDark)
     if (shouldBeDark) {
       document.documentElement.classList.add("dark")
+    } else {
+      document.documentElement.classList.remove("dark")
     }
   }, [])
 
@@ -90,7 +91,7 @@ export default function Dashboard() {
             {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </Button>
         </header>
-        <main className="flex-1 p-6">
+        <main className="flex-1 p-4 sm:p-6 overflow-x-hidden">
           {renderContent()}
         </main>
       </SidebarInset>

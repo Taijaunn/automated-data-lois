@@ -254,10 +254,10 @@ export function WebinarStats() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Webinar Stats</h2>
-          <p className="text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Attendance metrics from WebinarJam
           </p>
         </div>
@@ -267,6 +267,7 @@ export function WebinarStats() {
             size="sm"
             onClick={() => refreshStats()}
             disabled={statsLoading}
+            className="w-fit"
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${statsLoading ? "animate-spin" : ""}`} />
             Refresh

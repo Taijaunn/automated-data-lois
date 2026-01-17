@@ -177,10 +177,10 @@ export function ChallengeStats() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Challenge Stats</h2>
-          <p className="text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Campaign performance metrics for the Your First Salon Suite Challenge
           </p>
         </div>
@@ -189,6 +189,7 @@ export function ChallengeStats() {
           size="sm"
           onClick={() => mutate()}
           disabled={isLoading}
+          className="w-fit"
         >
           <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
           Refresh

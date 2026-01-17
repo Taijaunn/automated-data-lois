@@ -222,13 +222,13 @@ function EmailCard({
       {isExpanded && (
         <div className="px-4 pb-4 space-y-4">
           <div className="border-t pt-4">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-muted-foreground">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+              <div className="text-xs text-muted-foreground break-all">
                 <span className="font-medium">{email.from.email}</span>
                 <span className="mx-2">•</span>
                 <span>{formatDateTime(email.receivedDateTime)}</span>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 shrink-0">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -395,10 +395,10 @@ export function SupportEmail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Support Email</h2>
-          <p className="text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             challenge@thesalonsuitemodel.com
           </p>
         </div>
@@ -407,6 +407,7 @@ export function SupportEmail() {
           size="sm"
           onClick={() => mutate()}
           disabled={isLoading}
+          className="w-fit"
         >
           <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
           Refresh

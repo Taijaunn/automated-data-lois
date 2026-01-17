@@ -70,30 +70,30 @@ function LinkCard({ link }: { link: LinkItem }) {
   return (
     <Card>
       <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
               {link.icon}
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0 flex-1">
               <h3 className="font-medium text-sm">{link.label}</h3>
               <p className="text-xs text-muted-foreground">{link.description}</p>
               <a
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-primary hover:underline flex items-center gap-1 mt-1"
+                className="text-xs text-primary hover:underline flex items-center gap-1 mt-1 break-all"
               >
-                {link.url}
-                <ExternalLink className="h-3 w-3" />
+                <span className="truncate">{link.url}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
             </div>
           </div>
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
             onClick={handleCopy}
-            className="shrink-0"
+            className="shrink-0 h-8 w-8"
           >
             {copied ? (
               <Check className="h-4 w-4 text-green-500" />
@@ -120,12 +120,12 @@ export function ChallengeAssets() {
       {/* Challenge Info Card */}
       <Card className="bg-gradient-to-r from-primary/5 to-primary/10 border-primary/20">
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <CardTitle className="text-xl">Your First Salon Suite</CardTitle>
               <CardDescription className="mt-1">5-Day Challenge</CardDescription>
             </div>
-            <Badge variant="secondary" className="text-sm">
+            <Badge variant="secondary" className="text-sm w-fit">
               <Calendar className="h-3 w-3 mr-1" />
               Feb 16-20, 2026
             </Badge>

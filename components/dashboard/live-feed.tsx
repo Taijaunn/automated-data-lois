@@ -183,7 +183,7 @@ export function LiveFeed() {
           animation: fade-in-slide 0.5s ease-out forwards;
         }
       `}</style>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="relative flex h-3 w-3">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
@@ -191,7 +191,7 @@ export function LiveFeed() {
           </div>
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Live Feed</h2>
-            <p className="text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Real-time events happening now
             </p>
           </div>
@@ -201,6 +201,7 @@ export function LiveFeed() {
           size="sm"
           onClick={() => mutate()}
           disabled={isLoading}
+          className="w-fit"
         >
           <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
           Refresh
