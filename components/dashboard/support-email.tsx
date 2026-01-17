@@ -9,6 +9,13 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
   Mail,
   MailOpen,
   RefreshCw,
@@ -22,11 +29,20 @@ import {
   Loader2,
   CheckCircle,
   Paperclip,
+  MessageSquareReply,
+  Clock,
 } from "lucide-react"
+
+interface ReplyInfo {
+  repliedAt: string
+  replyBody: string
+  replyPreview: string
+}
 
 interface EmailMessage {
   id: string
   subject: string
+  conversationId?: string
   from: {
     name: string
     email: string
@@ -37,6 +53,7 @@ interface EmailMessage {
   isRead: boolean
   hasAttachments: boolean
   importance: string
+  reply?: ReplyInfo
 }
 
 interface ApiResponse {
@@ -101,11 +118,13 @@ function EmailCard({
   mutate: () => void
 }) {
   const [body, setBody] = useState<string | null>(null)
+  const [replyInfo, setReplyInfo] = useState<ReplyInfo | null>(email.reply || null)
   const [loadingBody, setLoadingBody] = useState(false)
   const [replyMode, setReplyMode] = useState(false)
   const [replyText, setReplyText] = useState("")
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
+  const [showOurReply, setShowOurReply] = useState(false)
 
   const handleExpand = async () => {
     onToggle()
@@ -116,6 +135,9 @@ function EmailCard({
         const data: EmailDetailResponse = await res.json()
         if (data.success && data.data) {
           setBody(data.data.body || "")
+          if (data.data.reply) {
+            setReplyInfo(data.data.reply)
+          }
           // Mark as read when opened
           if (!email.isRead) {
             onMarkRead(email.id, true)
@@ -172,11 +194,13 @@ function EmailCard({
     setReplyText("")
   }
 
+  const hasReply = email.reply || replyInfo
+
   return (
     <div
       className={`rounded-lg border transition-colors ${
         !email.isRead ? "bg-muted/30 border-primary/20" : ""
-      }`}
+      } ${hasReply ? "border-l-4 border-l-green-500" : ""}`}
     >
       <div
         className="flex items-start gap-4 p-4 cursor-pointer hover:bg-muted/50"
@@ -194,9 +218,17 @@ function EmailCard({
         </div>
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <span className={`text-sm truncate ${!email.isRead ? "font-semibold" : ""}`}>
-              {email.from.name}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`text-sm truncate ${!email.isRead ? "font-semibold" : ""}`}>
+                {email.from.name}
+              </span>
+              {hasReply && (
+                <Badge variant="outline" className="bg-green-500/10 text-green-600 border-green-500/30 text-[10px] px-1.5 shrink-0">
+                  <CheckCircle className="h-3 w-3 mr-1" />
+                  Replied
+                </Badge>
+              )}
+            </div>
             <span className="text-xs text-muted-foreground whitespace-nowrap">
               {formatRelativeTime(email.receivedDateTime)}
             </span>
@@ -225,7 +257,7 @@ function EmailCard({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
               <div className="text-xs text-muted-foreground break-all">
                 <span className="font-medium">{email.from.email}</span>
-                <span className="mx-2">•</span>
+                <span className="mx-2">-</span>
                 <span>{formatDateTime(email.receivedDateTime)}</span>
               </div>
               <div className="flex gap-2 shrink-0">
@@ -269,6 +301,40 @@ function EmailCard({
               <p className="text-sm text-muted-foreground">{email.bodyPreview}</p>
             )}
           </div>
+
+          {/* Show our reply section */}
+          {(hasReply) && (
+            <div className="border-t pt-4">
+              <button
+                onClick={() => setShowOurReply(!showOurReply)}
+                className="flex items-center gap-2 text-sm font-medium text-green-600 hover:text-green-700 w-full"
+              >
+                <MessageSquareReply className="h-4 w-4" />
+                <span>Your Reply</span>
+                <div className="flex items-center gap-1 text-xs text-muted-foreground font-normal ml-2">
+                  <Clock className="h-3 w-3" />
+                  {formatRelativeTime((replyInfo || email.reply)!.repliedAt)}
+                </div>
+                {showOurReply ? (
+                  <ChevronUp className="h-4 w-4 ml-auto" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 ml-auto" />
+                )}
+              </button>
+
+              {showOurReply && (
+                <div className="mt-3 space-y-2">
+                  <div className="text-xs text-muted-foreground">
+                    Sent on {formatDateTime((replyInfo || email.reply)!.repliedAt)}
+                  </div>
+                  <div
+                    className="prose prose-sm max-w-none dark:prose-invert text-sm overflow-auto max-h-[300px] bg-green-500/5 border border-green-500/20 rounded-md p-4"
+                    dangerouslySetInnerHTML={{ __html: (replyInfo || email.reply)!.replyBody }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {replyMode && (
             <div className="border-t pt-4 space-y-3">
@@ -336,6 +402,84 @@ function EmailSkeleton() {
   )
 }
 
+function RepliedEmailsModal({ emails }: { emails: EmailMessage[] }) {
+  const repliedEmails = emails.filter(e => e.reply)
+
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-2">
+          <MessageSquareReply className="h-4 w-4" />
+          Replied Emails
+          <Badge variant="secondary" className="text-xs">
+            {repliedEmails.length}
+          </Badge>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl max-h-[80vh]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <MessageSquareReply className="h-5 w-5 text-green-600" />
+            Replied Emails
+          </DialogTitle>
+        </DialogHeader>
+        <ScrollArea className="h-[60vh] pr-4">
+          <div className="space-y-3">
+            {repliedEmails.length > 0 ? (
+              repliedEmails.map((email) => (
+                <div
+                  key={email.id}
+                  className="rounded-lg border border-l-4 border-l-green-500 p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-sm">{email.from.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {email.from.email}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium">{email.subject}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Received: {formatDateTime(email.receivedDateTime)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-muted/30 rounded-md p-3">
+                    <p className="text-xs text-muted-foreground mb-1">Original message:</p>
+                    <p className="text-sm line-clamp-2">{email.bodyPreview}</p>
+                  </div>
+
+                  <div className="bg-green-500/5 border border-green-500/20 rounded-md p-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <CheckCircle className="h-3 w-3 text-green-600" />
+                      <p className="text-xs text-green-600 font-medium">
+                        Replied {formatRelativeTime(email.reply!.repliedAt)}
+                      </p>
+                      <span className="text-xs text-muted-foreground">
+                        ({formatDateTime(email.reply!.repliedAt)})
+                      </span>
+                    </div>
+                    <p className="text-sm line-clamp-3">{email.reply!.replyPreview}</p>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <MessageSquareReply className="h-10 w-10 text-muted-foreground mb-4" />
+                <p className="text-sm text-muted-foreground">
+                  No replied emails yet.
+                </p>
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function SupportEmail() {
   const { data, error, isLoading, mutate } = useSWR<ApiResponse>(
     "/api/support-email",
@@ -350,6 +494,7 @@ export function SupportEmail() {
 
   const emails = data?.data?.emails || []
   const unreadCount = data?.data?.unreadCount || 0
+  const repliedCount = emails.filter(e => e.reply).length
   const apiError = data?.error || (error ? "Failed to fetch emails" : null)
 
   const handleToggle = (id: string) => {
@@ -402,16 +547,18 @@ export function SupportEmail() {
             challenge@thesalonsuitemodel.com
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => mutate()}
-          disabled={isLoading}
-          className="w-fit"
-        >
-          <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
+        <div className="flex gap-2 flex-wrap">
+          <RepliedEmailsModal emails={emails} />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => mutate()}
+            disabled={isLoading}
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {apiError && !isLoading && (
@@ -429,21 +576,39 @@ export function SupportEmail() {
         </Card>
       )}
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            Unread Emails
-          </CardTitle>
-          <Mail className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <Skeleton className="h-8 w-16" />
-          ) : (
-            <div className="text-2xl font-bold">{unreadCount}</div>
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Unread Emails
+            </CardTitle>
+            <Mail className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <div className="text-2xl font-bold">{unreadCount}</div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Replied Emails
+            </CardTitle>
+            <MessageSquareReply className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <div className="text-2xl font-bold text-green-600">{repliedCount}</div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader className="pb-3">
