@@ -36,8 +36,6 @@ interface Registrant {
   email: string;
   attended_live?: string;
   attended_replay?: string;
-  time_live?: string;
-  time_replay?: string;
 }
 
 interface PaginatedRegistrantsResponse {
@@ -84,6 +82,42 @@ export async function getWebinars(): Promise<Webinar[]> {
   }));
 }
 
+async function fetchAllRegistrants(apiKey: string, webinarId: string): Promise<Registrant[]> {
+  const allRegistrants: Registrant[] = [];
+  let currentPage = 1;
+  let lastPage = 1;
+
+  do {
+    const response = await fetch(`${WEBINARJAM_API_BASE}/registrants`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        api_key: apiKey,
+        webinar_id: webinarId,
+        page: currentPage.toString(),
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`WebinarJam API error: ${response.status}`);
+    }
+
+    const data: PaginatedRegistrantsResponse = await response.json();
+
+    if (data.status !== "success" || !data.registrants) {
+      break;
+    }
+
+    allRegistrants.push(...data.registrants.data);
+    lastPage = data.registrants.last_page;
+    currentPage++;
+  } while (currentPage <= lastPage);
+
+  return allRegistrants;
+}
+
 export async function getWebinarStats(webinarId: string): Promise<WebinarStats> {
   const apiKey = process.env.WEBINARJAM_API_KEY;
 
@@ -91,29 +125,17 @@ export async function getWebinarStats(webinarId: string): Promise<WebinarStats> 
     throw new Error("WEBINARJAM_API_KEY is not set");
   }
 
-  // Fetch webinar details and registrants in parallel
-  const [webinarRes, registrantsRes] = await Promise.all([
-    fetch(`${WEBINARJAM_API_BASE}/webinar`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        api_key: apiKey,
-        webinar_id: webinarId,
-      }),
+  // Fetch webinar details
+  const webinarRes = await fetch(`${WEBINARJAM_API_BASE}/webinar`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      api_key: apiKey,
+      webinar_id: webinarId,
     }),
-    fetch(`${WEBINARJAM_API_BASE}/registrants`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        api_key: apiKey,
-        webinar_id: webinarId,
-      }),
-    }),
-  ]);
+  });
 
   if (!webinarRes.ok) {
     throw new Error(`WebinarJam API error: ${webinarRes.status}`);
@@ -127,46 +149,18 @@ export async function getWebinarStats(webinarId: string): Promise<WebinarStats> 
 
   const webinar = webinarData.webinar;
 
-  // Parse registrants data (paginated response)
-  let totalRegistrants = 0;
-  let totalAttendees = 0;
+  // Fetch ALL registrants (all pages)
+  const allRegistrants = await fetchAllRegistrants(apiKey, webinarId);
 
-  if (registrantsRes.ok) {
-    const registrantsData: PaginatedRegistrantsResponse = await registrantsRes.json();
+  const totalRegistrants = allRegistrants.length;
 
-    if (registrantsData.status === "success" && registrantsData.registrants) {
-      // Use the total from pagination
-      totalRegistrants = registrantsData.registrants.total;
-
-      // Count attendees from first page - to get accurate count we'd need to fetch all pages
-      // For now, we'll calculate from first page and estimate
-      const firstPageRegistrants = registrantsData.registrants.data;
-
-      const firstPageAttendees = firstPageRegistrants.filter((r) => {
-        // Check if they attended live or replay
-        if (r.attended_live === "Yes" || r.attended_replay === "Yes") {
-          return true;
-        }
-        return false;
-      }).length;
-
-      // If this is the only page, use actual count
-      if (registrantsData.registrants.last_page === 1) {
-        totalAttendees = firstPageAttendees;
-      } else {
-        // Estimate attendance based on first page ratio
-        const attendanceRatio = firstPageRegistrants.length > 0
-          ? firstPageAttendees / firstPageRegistrants.length
-          : 0;
-        totalAttendees = Math.round(totalRegistrants * attendanceRatio);
-      }
-    }
-  }
+  // Count LIVE attendees only
+  const totalAttendees = allRegistrants.filter((r) => r.attended_live === "Yes").length;
 
   const noShows = totalRegistrants - totalAttendees;
   const showRate =
     totalRegistrants > 0
-      ? Math.round((totalAttendees / totalRegistrants) * 100 * 10) / 10
+      ? Math.round((totalAttendees / totalRegistrants) * 100 * 100) / 100
       : 0;
 
   return {
