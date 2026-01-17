@@ -24,6 +24,7 @@ import {
   Ticket,
   TrendingUp,
   Calendar,
+  Loader2,
 } from "lucide-react"
 
 interface Webinar {
@@ -315,6 +316,19 @@ export function WebinarStats() {
           )}
         </CardContent>
       </Card>
+
+      {/* Loading State */}
+      {statsLoading && selectedWebinarId && (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-10">
+            <Loader2 className="h-10 w-10 text-primary animate-spin mb-4" />
+            <p className="text-sm font-medium">Loading webinar stats...</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              This may take a moment for webinars with many registrants
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats Error */}
       {statsApiError && !statsLoading && selectedWebinarId && (
