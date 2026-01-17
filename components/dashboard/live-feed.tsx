@@ -1,38 +1,193 @@
 "use client"
 
+import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import {
+  UserPlus,
+  Ticket,
+  ShoppingCart,
+  DollarSign,
+  MessageSquare,
+  RefreshCw,
+  AlertCircle,
+} from "lucide-react"
+
+interface SlackMessage {
+  id: string
+  text: string
+  timestamp: string
+  username: string
+  userImage?: string
+  eventType: "registration" | "ticket" | "purchase" | "sale" | "other"
+}
+
+interface ApiResponse {
+  success: boolean
+  data: { messages: SlackMessage[] } | null
+  error: string | null
+}
+
+const fetcher = (url: string) => fetch(url).then((res) => res.json())
+
+const eventTypeConfig = {
+  registration: {
+    icon: UserPlus,
+    color: "bg-blue-500/10 text-blue-500",
+    label: "Registration",
+  },
+  ticket: {
+    icon: Ticket,
+    color: "bg-purple-500/10 text-purple-500",
+    label: "Ticket",
+  },
+  purchase: {
+    icon: ShoppingCart,
+    color: "bg-green-500/10 text-green-500",
+    label: "Purchase",
+  },
+  sale: {
+    icon: DollarSign,
+    color: "bg-emerald-500/10 text-emerald-500",
+    label: "Sale",
+  },
+  other: {
+    icon: MessageSquare,
+    color: "bg-zinc-500/10 text-zinc-500",
+    label: "Update",
+  },
+}
+
+function MessageCard({ message }: { message: SlackMessage }) {
+  const config = eventTypeConfig[message.eventType]
+  const Icon = config.icon
+
+  return (
+    <div className="flex items-start gap-4 rounded-lg border p-4 transition-colors hover:bg-muted/50">
+      <div
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${config.color}`}
+      >
+        <Icon className="h-5 w-5" />
+      </div>
+      <div className="flex-1 space-y-1 overflow-hidden">
+        <div className="flex items-center gap-2">
+          <span className="font-medium text-sm">{message.username}</span>
+          <Badge variant="outline" className="text-xs">
+            {config.label}
+          </Badge>
+        </div>
+        <p className="text-sm text-foreground leading-relaxed break-words">
+          {message.text}
+        </p>
+        <p className="text-xs text-muted-foreground">{message.timestamp}</p>
+      </div>
+    </div>
+  )
+}
+
+function MessageSkeleton() {
+  return (
+    <div className="flex items-start gap-4 rounded-lg border p-4">
+      <Skeleton className="h-10 w-10 rounded-full" />
+      <div className="flex-1 space-y-2">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-5 w-16" />
+        </div>
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-3 w-20" />
+      </div>
+    </div>
+  )
+}
 
 export function LiveFeed() {
+  const { data, error, isLoading, mutate } = useSWR<ApiResponse>(
+    "/api/live-feed",
+    fetcher,
+    {
+      refreshInterval: 30 * 1000, // Refresh every 30 seconds
+      revalidateOnFocus: false,
+    }
+  )
+
+  const messages = data?.data?.messages || []
+  const apiError = data?.error || (error ? "Failed to fetch feed" : null)
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <div className="relative flex h-3 w-3">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
-          <span className="relative inline-flex h-3 w-3 rounded-full bg-green-500"></span>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="relative flex h-3 w-3">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-green-500"></span>
+          </div>
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight">Live Feed</h2>
+            <p className="text-muted-foreground">
+              Real-time events from Slack
+            </p>
+          </div>
         </div>
-        <h2 className="text-2xl font-bold tracking-tight">Live Feed</h2>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => mutate()}
+          disabled={isLoading}
+        >
+          <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
-      <p className="text-muted-foreground">
-        Real-time events from Slack
-      </p>
+
+      {apiError && !isLoading && (
+        <Card className="border-destructive">
+          <CardContent className="flex items-center gap-4 py-4">
+            <AlertCircle className="h-5 w-5 text-destructive" />
+            <div className="flex-1">
+              <p className="text-sm font-medium">Error loading feed</p>
+              <p className="text-sm text-muted-foreground">{apiError}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => mutate()}>
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Recent Activity</CardTitle>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            Recent Activity
+            {messages.length > 0 && (
+              <Badge variant="secondary" className="text-xs">
+                {messages.length} messages
+              </Badge>
+            )}
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          <ScrollArea className="h-[400px]">
-            <div className="space-y-4">
-              {Array.from({ length: 10 }).map((_, i) => (
-                <div key={i} className="flex items-start gap-4 rounded-lg border p-4">
-                  <Skeleton className="h-10 w-10 rounded-full" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-3 w-1/4" />
-                  </div>
+          <ScrollArea className="h-[500px] pr-4">
+            <div className="space-y-3">
+              {isLoading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <MessageSkeleton key={i} />
+                ))
+              ) : messages.length > 0 ? (
+                messages.map((message) => (
+                  <MessageCard key={message.id} message={message} />
+                ))
+              ) : (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <MessageSquare className="h-10 w-10 text-muted-foreground mb-4" />
+                  <p className="text-sm text-muted-foreground">
+                    No messages yet. Events will appear here in real-time.
+                  </p>
                 </div>
-              ))}
+              )}
             </div>
           </ScrollArea>
         </CardContent>
