@@ -18,8 +18,8 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
-import { Badge } from "@/components/ui/badge"
 
 const navItems = [
   {
@@ -55,6 +55,16 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
+  const { setOpenMobile, isMobile } = useSidebar()
+
+  const handleNavClick = (itemId: string) => {
+    onViewChange(itemId)
+    // Close mobile menu after navigation
+    if (isMobile) {
+      setOpenMobile(false)
+    }
+  }
+
   return (
     <Sidebar>
       <SidebarHeader className="border-b border-sidebar-border px-6 py-4">
@@ -69,17 +79,12 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.id}>
                   <SidebarMenuButton
-                    onClick={() => !item.disabled && onViewChange(item.id)}
+                    onClick={() => handleNavClick(item.id)}
                     isActive={activeView === item.id}
-                    className={`cursor-pointer ${item.disabled ? "opacity-50 cursor-not-allowed" : ""}`}
+                    className="cursor-pointer"
                   >
                     <item.icon className="h-4 w-4" />
                     <span>{item.title}</span>
-                    {item.comingSoon && (
-                      <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0">
-                        Soon
-                      </Badge>
-                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
