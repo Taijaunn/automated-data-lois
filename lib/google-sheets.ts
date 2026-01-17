@@ -42,52 +42,78 @@ export interface ChallengeStats {
   netProfit: number;
 }
 
-// Cell mapping - update these to match your actual sheet structure
-const CELL_MAPPING = {
-  totalAdSpend: "B2",
-  totalRegistrants: "B3",
-  totalTicketsSold: "B4",
-  ticketSalesRevenue: "B5",
-  bridgeSales: "B6",
-  netProfit: "B7",
-};
+// Parse a number from cell value (handles currency, commas, etc.)
+function parseNumber(val: unknown): number {
+  if (val === null || val === undefined || val === "") return 0;
+  const cleaned = val.toString().replace(/[$,]/g, "");
+  return parseFloat(cleaned) || 0;
+}
+
+// Sum all values in a specific column (0-indexed)
+function sumColumn(rows: unknown[][] | null | undefined, columnIndex: number): number {
+  if (!rows || rows.length === 0) return 0;
+
+  let total = 0;
+  // Skip header row (start at index 1)
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (row && row[columnIndex] !== undefined) {
+      total += parseNumber(row[columnIndex]);
+    }
+  }
+  return total;
+}
+
+// Count rows excluding header
+function countRows(rows: unknown[][] | null | undefined): number {
+  if (!rows || rows.length <= 1) return 0;
+  // Subtract 1 for header row
+  return rows.length - 1;
+}
 
 export async function getChallengeStats(): Promise<ChallengeStats> {
   const { sheets, sheetId } = await getGoogleSheetsClient();
 
-  // Fetch all cells in a single request for efficiency
-  const range = "Master Tracker!B2:B7";
+  // Fetch data from all tabs in parallel
+  const [adSpendRes, registrantsRes, bridgeSalesRes, ticketPurchasesRes] = await Promise.all([
+    sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: "Daily Ad Spend!A:D",
+    }),
+    sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: "'Webinar Registrants'!A:Z",
+    }),
+    sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: "Bridgesales!A:F",
+    }),
+    sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: "Ticket Purchases!A:G",
+    }),
+  ]);
 
-  const response = await sheets.spreadsheets.values.get({
-    spreadsheetId: sheetId,
-    range,
-  });
+  // Daily Ad Spend - sum Column D (index 3)
+  const totalAdSpend = sumColumn(adSpendRes.data.values, 3);
 
-  const values = response.data.values;
+  // Webinar Registrants - count rows excluding header
+  const totalRegistrants = countRows(registrantsRes.data.values);
 
-  if (!values || values.length < 6) {
-    throw new Error("Could not fetch challenge stats from sheet");
-  }
+  // Bridge Sales - sum Column F (index 5)
+  const bridgeSales = sumColumn(bridgeSalesRes.data.values, 5);
 
-  // Parse values - remove currency symbols and commas
-  const parseNumber = (val: string | undefined): number => {
-    if (!val) return 0;
-    const cleaned = val.toString().replace(/[$,]/g, "");
-    return parseFloat(cleaned) || 0;
-  };
-
-  const totalAdSpend = parseNumber(values[0]?.[0]);
-  const totalRegistrants = parseNumber(values[1]?.[0]);
-  const totalTicketsSold = parseNumber(values[2]?.[0]);
-  const ticketSalesRevenue = parseNumber(values[3]?.[0]);
-  const bridgeSales = parseNumber(values[4]?.[0]);
-  const netProfit = parseNumber(values[5]?.[0]);
+  // Ticket Purchases - count for tickets sold, sum Column G (index 6) for revenue
+  const ticketPurchasesRows = ticketPurchasesRes.data.values;
+  const totalTicketsSold = countRows(ticketPurchasesRows);
+  const ticketSalesRevenue = sumColumn(ticketPurchasesRows, 6);
 
   // Calculate derived metrics
-  const costPerRegistrant =
-    totalRegistrants > 0 ? totalAdSpend / totalRegistrants : 0;
-  const costPerTicket =
-    totalTicketsSold > 0 ? totalAdSpend / totalTicketsSold : 0;
+  const costPerRegistrant = totalRegistrants > 0 ? totalAdSpend / totalRegistrants : 0;
+  const costPerTicket = totalTicketsSold > 0 ? totalAdSpend / totalTicketsSold : 0;
+
+  // Net Profit = Revenue - Ad Spend
+  const netProfit = ticketSalesRevenue + bridgeSales - totalAdSpend;
 
   return {
     totalAdSpend,
