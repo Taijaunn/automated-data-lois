@@ -3,7 +3,7 @@ import { getEmails } from "@/lib/microsoft-graph";
 
 export async function GET() {
   try {
-    const data = await getEmails(10);
+    const data = await getEmails(25);
 
     return NextResponse.json({
       success: true,

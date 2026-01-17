@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useMemo } from "react"
 import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
+import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,8 @@ import {
   Paperclip,
   MessageSquareReply,
   Clock,
+  Search,
+  Filter,
 } from "lucide-react"
 
 interface ReplyInfo {
@@ -70,6 +73,8 @@ interface EmailDetailResponse {
   data: EmailMessage | null
   error: string | null
 }
+
+type FilterType = "all" | "unread" | "replied"
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
@@ -410,7 +415,7 @@ function RepliedEmailsModal({ emails }: { emails: EmailMessage[] }) {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
           <MessageSquareReply className="h-4 w-4" />
-          Replied Emails
+          <span className="hidden sm:inline">Replied Emails</span>
           <Badge variant="secondary" className="text-xs">
             {repliedEmails.length}
           </Badge>
@@ -433,7 +438,7 @@ function RepliedEmailsModal({ emails }: { emails: EmailMessage[] }) {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-medium text-sm">{email.from.name}</span>
                         <span className="text-xs text-muted-foreground">
                           {email.from.email}
@@ -452,7 +457,7 @@ function RepliedEmailsModal({ emails }: { emails: EmailMessage[] }) {
                   </div>
 
                   <div className="bg-green-500/5 border border-green-500/20 rounded-md p-3">
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
                       <CheckCircle className="h-3 w-3 text-green-600" />
                       <p className="text-xs text-green-600 font-medium">
                         Replied {formatRelativeTime(email.reply!.repliedAt)}
@@ -480,6 +485,41 @@ function RepliedEmailsModal({ emails }: { emails: EmailMessage[] }) {
   )
 }
 
+interface StatCardProps {
+  title: string
+  value: number
+  icon: React.ReactNode
+  isActive?: boolean
+  onClick?: () => void
+  variant?: "default" | "green"
+}
+
+function StatCard({ title, value, icon, isActive, onClick, variant = "default" }: StatCardProps) {
+  const valueColor = variant === "green" ? "text-green-600" : ""
+
+  return (
+    <Card
+      className={`cursor-pointer transition-all hover:bg-muted/50 ${
+        isActive ? "ring-2 ring-primary" : ""
+      }`}
+      onClick={onClick}
+    >
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium text-muted-foreground">
+          {title}
+        </CardTitle>
+        {icon}
+      </CardHeader>
+      <CardContent>
+        <div className={`text-2xl font-bold ${valueColor}`}>{value}</div>
+        {isActive && (
+          <p className="text-xs text-primary mt-1">Currently viewing</p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function SupportEmail() {
   const { data, error, isLoading, mutate } = useSWR<ApiResponse>(
     "/api/support-email",
@@ -491,11 +531,38 @@ export function SupportEmail() {
   )
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [filter, setFilter] = useState<FilterType>("all")
+  const [searchQuery, setSearchQuery] = useState("")
 
   const emails = data?.data?.emails || []
-  const unreadCount = data?.data?.unreadCount || 0
+  const unreadCount = emails.filter(e => !e.isRead).length
   const repliedCount = emails.filter(e => e.reply).length
   const apiError = data?.error || (error ? "Failed to fetch emails" : null)
+
+  // Filter and search emails
+  const filteredEmails = useMemo(() => {
+    let result = emails
+
+    // Apply filter
+    if (filter === "unread") {
+      result = result.filter(e => !e.isRead)
+    } else if (filter === "replied") {
+      result = result.filter(e => e.reply)
+    }
+
+    // Apply search
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase()
+      result = result.filter(e =>
+        e.subject.toLowerCase().includes(query) ||
+        e.from.name.toLowerCase().includes(query) ||
+        e.from.email.toLowerCase().includes(query) ||
+        e.bodyPreview.toLowerCase().includes(query)
+      )
+    }
+
+    return result
+  }, [emails, filter, searchQuery])
 
   const handleToggle = (id: string) => {
     setExpandedId(expandedId === id ? null : id)
@@ -538,6 +605,17 @@ export function SupportEmail() {
     // Reply is handled within EmailCard
   }
 
+  const handleFilterClick = (newFilter: FilterType) => {
+    setFilter(filter === newFilter ? "all" : newFilter)
+  }
+
+  const clearFilters = () => {
+    setFilter("all")
+    setSearchQuery("")
+  }
+
+  const hasActiveFilters = filter !== "all" || searchQuery.trim() !== ""
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -576,48 +654,115 @@ export function SupportEmail() {
         </Card>
       )}
 
+      {/* Clickable Stat Cards */}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Unread Emails
-            </CardTitle>
-            <Mail className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-8 w-16" />
-            ) : (
-              <div className="text-2xl font-bold">{unreadCount}</div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Replied Emails
-            </CardTitle>
-            <MessageSquareReply className="h-4 w-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-8 w-16" />
-            ) : (
-              <div className="text-2xl font-bold text-green-600">{repliedCount}</div>
-            )}
-          </CardContent>
-        </Card>
+        {isLoading ? (
+          <>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-4" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-8 w-16" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-4" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-8 w-16" />
+              </CardContent>
+            </Card>
+          </>
+        ) : (
+          <>
+            <StatCard
+              title="Unread Emails"
+              value={unreadCount}
+              icon={<Mail className="h-4 w-4 text-muted-foreground" />}
+              isActive={filter === "unread"}
+              onClick={() => handleFilterClick("unread")}
+            />
+            <StatCard
+              title="Replied Emails"
+              value={repliedCount}
+              icon={<MessageSquareReply className="h-4 w-4 text-green-600" />}
+              isActive={filter === "replied"}
+              onClick={() => handleFilterClick("replied")}
+              variant="green"
+            />
+          </>
+        )}
       </div>
+
+      {/* Search and Filter Bar */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search by name, email, subject, or content..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        {hasActiveFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clearFilters}
+            className="shrink-0"
+          >
+            <X className="h-4 w-4 mr-1" />
+            Clear filters
+          </Button>
+        )}
+      </div>
+
+      {/* Active Filter Badge */}
+      {hasActiveFilters && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <Filter className="h-4 w-4 text-muted-foreground" />
+          <span className="text-sm text-muted-foreground">Showing:</span>
+          {filter !== "all" && (
+            <Badge variant="secondary" className="gap-1">
+              {filter === "unread" ? "Unread" : "Replied"}
+              <button
+                onClick={() => setFilter("all")}
+                className="ml-1 hover:text-destructive"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          )}
+          {searchQuery.trim() && (
+            <Badge variant="secondary" className="gap-1">
+              Search: "{searchQuery}"
+              <button
+                onClick={() => setSearchQuery("")}
+                className="ml-1 hover:text-destructive"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          )}
+          <span className="text-sm text-muted-foreground">
+            ({filteredEmails.length} email{filteredEmails.length !== 1 ? "s" : ""})
+          </span>
+        </div>
+      )}
 
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <Inbox className="h-4 w-4" />
-            Inbox
-            {emails.length > 0 && (
+            {filter === "all" ? "Inbox" : filter === "unread" ? "Unread Emails" : "Replied Emails"}
+            {filteredEmails.length > 0 && (
               <Badge variant="secondary" className="text-xs ml-auto">
-                {emails.length} emails
+                {filteredEmails.length} email{filteredEmails.length !== 1 ? "s" : ""}
               </Badge>
             )}
           </CardTitle>
@@ -629,8 +774,8 @@ export function SupportEmail() {
                 Array.from({ length: 5 }).map((_, i) => (
                   <EmailSkeleton key={i} />
                 ))
-              ) : emails.length > 0 ? (
-                emails.map((email) => (
+              ) : filteredEmails.length > 0 ? (
+                filteredEmails.map((email) => (
                   <EmailCard
                     key={email.id}
                     email={email}
@@ -643,10 +788,24 @@ export function SupportEmail() {
                 ))
               ) : (
                 <div className="flex flex-col items-center justify-center py-10 text-center">
-                  <Inbox className="h-10 w-10 text-muted-foreground mb-4" />
-                  <p className="text-sm text-muted-foreground">
-                    No emails to display. Your inbox is empty.
-                  </p>
+                  {hasActiveFilters ? (
+                    <>
+                      <Search className="h-10 w-10 text-muted-foreground mb-4" />
+                      <p className="text-sm text-muted-foreground mb-2">
+                        No emails match your search or filter.
+                      </p>
+                      <Button variant="outline" size="sm" onClick={clearFilters}>
+                        Clear filters
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Inbox className="h-10 w-10 text-muted-foreground mb-4" />
+                      <p className="text-sm text-muted-foreground">
+                        No emails to display. Your inbox is empty.
+                      </p>
+                    </>
+                  )}
                 </div>
               )}
             </div>
