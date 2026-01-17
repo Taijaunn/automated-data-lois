@@ -1,16 +1,43 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/dashboard/app-sidebar"
 import { ChallengeStats } from "@/components/dashboard/challenge-stats"
 import { WebinarStats } from "@/components/dashboard/webinar-stats"
 import { LiveFeed } from "@/components/dashboard/live-feed"
 import { SupportEmail } from "@/components/dashboard/support-email"
+import { ChallengeAssets } from "@/components/dashboard/challenge-assets"
 import { Separator } from "@/components/ui/separator"
+import { Button } from "@/components/ui/button"
+import { Moon, Sun } from "lucide-react"
 
 export default function Dashboard() {
   const [activeView, setActiveView] = useState("challenge")
+  const [isDark, setIsDark] = useState(false)
+
+  useEffect(() => {
+    // Check for saved preference or system preference on mount
+    const saved = localStorage.getItem("theme")
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
+    const shouldBeDark = saved === "dark" || (!saved && prefersDark)
+    setIsDark(shouldBeDark)
+    if (shouldBeDark) {
+      document.documentElement.classList.add("dark")
+    }
+  }, [])
+
+  const toggleTheme = () => {
+    const newIsDark = !isDark
+    setIsDark(newIsDark)
+    if (newIsDark) {
+      document.documentElement.classList.add("dark")
+      localStorage.setItem("theme", "dark")
+    } else {
+      document.documentElement.classList.remove("dark")
+      localStorage.setItem("theme", "light")
+    }
+  }
 
   const renderContent = () => {
     switch (activeView) {
@@ -20,10 +47,29 @@ export default function Dashboard() {
         return <WebinarStats />
       case "feed":
         return <LiveFeed />
+      case "assets":
+        return <ChallengeAssets />
       case "email":
         return <SupportEmail />
       default:
         return <ChallengeStats />
+    }
+  }
+
+  const getPageTitle = () => {
+    switch (activeView) {
+      case "challenge":
+        return "Challenge Stats"
+      case "webinar":
+        return "Webinar Stats"
+      case "feed":
+        return "Live Feed"
+      case "assets":
+        return "Challenge Assets"
+      case "email":
+        return "Support Email"
+      default:
+        return "Dashboard"
     }
   }
 
@@ -34,7 +80,15 @@ export default function Dashboard() {
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4" />
-          <span className="text-sm font-medium capitalize">{activeView} Stats</span>
+          <span className="text-sm font-medium">{getPageTitle()}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto"
+            onClick={toggleTheme}
+          >
+            {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+          </Button>
         </header>
         <main className="flex-1 p-6">
           {renderContent()}

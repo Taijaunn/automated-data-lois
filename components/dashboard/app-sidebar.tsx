@@ -5,6 +5,7 @@ import {
   Inbox,
   Radio,
   Video,
+  FolderOpen,
 } from "lucide-react"
 
 import {
@@ -18,6 +19,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { Badge } from "@/components/ui/badge"
 
 const navItems = [
   {
@@ -36,9 +38,16 @@ const navItems = [
     id: "feed",
   },
   {
+    title: "Challenge Assets",
+    icon: FolderOpen,
+    id: "assets",
+  },
+  {
     title: "Support Email",
     icon: Inbox,
     id: "email",
+    disabled: true,
+    comingSoon: true,
   },
 ]
 
@@ -62,12 +71,17 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.id}>
                   <SidebarMenuButton
-                    onClick={() => onViewChange(item.id)}
+                    onClick={() => !item.disabled && onViewChange(item.id)}
                     isActive={activeView === item.id}
-                    className="cursor-pointer"
+                    className={`cursor-pointer ${item.disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                   >
                     <item.icon className="h-4 w-4" />
                     <span>{item.title}</span>
+                    {item.comingSoon && (
+                      <Badge variant="secondary" className="ml-auto text-[10px] px-1.5 py-0">
+                        Soon
+                      </Badge>
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}

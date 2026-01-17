@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getWebinars, getWebinarStats } from "@/lib/webinarjam";
+import { getWebinarSalesMetrics } from "@/lib/google-sheets";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -33,9 +34,25 @@ export async function GET(request: NextRequest) {
 
     // If webinarId provided, return stats for that webinar
     const stats = await getWebinarStats(webinarId);
+
+    // If we have a schedule date, also fetch sales metrics
+    let salesMetrics = null;
+    if (stats.scheduleDate) {
+      try {
+        salesMetrics = await getWebinarSalesMetrics(stats.scheduleDate);
+      } catch (salesError) {
+        console.error("Error fetching sales metrics:", salesError);
+        // Continue without sales metrics rather than failing entirely
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      data: stats,
+      data: {
+        ...stats,
+        scheduleDate: stats.scheduleDate?.toISOString() || null,
+        salesMetrics,
+      },
       error: null,
     });
   } catch (error) {

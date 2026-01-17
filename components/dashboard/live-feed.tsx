@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -62,12 +63,16 @@ const eventTypeConfig = {
   },
 }
 
-function MessageCard({ message }: { message: SlackMessage }) {
+function MessageCard({ message, isNew }: { message: SlackMessage; isNew: boolean }) {
   const config = eventTypeConfig[message.eventType]
   const Icon = config.icon
 
   return (
-    <div className="flex items-start gap-4 rounded-lg border p-4 transition-colors hover:bg-muted/50">
+    <div
+      className={`flex items-start gap-4 rounded-lg border p-4 transition-all duration-500 hover:bg-muted/50 ${
+        isNew ? "animate-fade-in-slide ring-2 ring-primary/30" : ""
+      }`}
+    >
       {message.userImage ? (
         <img
           src={message.userImage}
@@ -119,16 +124,65 @@ export function LiveFeed() {
     "/api/live-feed",
     fetcher,
     {
-      refreshInterval: 30 * 1000, // Refresh every 30 seconds
-      revalidateOnFocus: false,
+      refreshInterval: 10 * 1000, // Refresh every 10 seconds for live updates
+      revalidateOnFocus: true,
     }
   )
 
   const messages = data?.data?.messages || []
   const apiError = data?.error || (error ? "Failed to fetch feed" : null)
 
+  // Track new messages for animation
+  const previousIdsRef = useRef<Set<string>>(new Set())
+  const isFirstLoad = useRef(true)
+  const [newIds, setNewIds] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      const currentIds = new Set(messages.map(m => m.id))
+
+      // Skip animation on first load
+      if (isFirstLoad.current) {
+        isFirstLoad.current = false
+        previousIdsRef.current = currentIds
+        return
+      }
+
+      const newMessages = new Set<string>()
+
+      currentIds.forEach(id => {
+        if (!previousIdsRef.current.has(id)) {
+          newMessages.add(id)
+        }
+      })
+
+      if (newMessages.size > 0) {
+        setNewIds(newMessages)
+        // Clear the "new" state after animation completes
+        setTimeout(() => setNewIds(new Set()), 1000)
+      }
+
+      previousIdsRef.current = currentIds
+    }
+  }, [messages])
+
   return (
     <div className="space-y-6">
+      <style jsx global>{`
+        @keyframes fade-in-slide {
+          0% {
+            opacity: 0;
+            transform: translateY(-10px);
+          }
+          100% {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .animate-fade-in-slide {
+          animation: fade-in-slide 0.5s ease-out forwards;
+        }
+      `}</style>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="relative flex h-3 w-3">
@@ -138,7 +192,7 @@ export function LiveFeed() {
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Live Feed</h2>
             <p className="text-muted-foreground">
-              Real-time events from Slack
+              Real-time events happening now
             </p>
           </div>
         </div>
@@ -173,7 +227,7 @@ export function LiveFeed() {
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             Recent Activity
             {messages.length > 0 && (
-              <Badge variant="secondary" className="text-xs">
+              <Badge variant="secondary" className="text-xs transition-all duration-300">
                 {messages.length} messages
               </Badge>
             )}
@@ -188,7 +242,11 @@ export function LiveFeed() {
                 ))
               ) : messages.length > 0 ? (
                 messages.map((message) => (
-                  <MessageCard key={message.id} message={message} />
+                  <MessageCard
+                    key={message.id}
+                    message={message}
+                    isNew={newIds.has(message.id)}
+                  />
                 ))
               ) : (
                 <div className="flex flex-col items-center justify-center py-10 text-center">

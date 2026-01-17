@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react"
+import { LiveFeedWidget } from "@/components/dashboard/live-feed-widget"
 
 interface ChallengeStats {
   totalAdSpend: number
@@ -33,27 +35,71 @@ interface ApiResponse {
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
+function useAnimatedNumber(value: number, duration: number = 500): number {
+  const [displayValue, setDisplayValue] = useState(value)
+  const previousValue = useRef(value)
+
+  useEffect(() => {
+    if (previousValue.current === value) return
+
+    const startValue = previousValue.current
+    const endValue = value
+    const startTime = performance.now()
+
+    const animate = (currentTime: number) => {
+      const elapsed = currentTime - startTime
+      const progress = Math.min(elapsed / duration, 1)
+
+      // Easing function for smooth animation
+      const easeOutQuart = 1 - Math.pow(1 - progress, 4)
+      const currentValue = startValue + (endValue - startValue) * easeOutQuart
+
+      setDisplayValue(currentValue)
+
+      if (progress < 1) {
+        requestAnimationFrame(animate)
+      } else {
+        previousValue.current = value
+      }
+    }
+
+    requestAnimationFrame(animate)
+  }, [value, duration])
+
+  return displayValue
+}
+
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(value)
+  }).format(Math.round(value))
 }
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value)
+  return new Intl.NumberFormat("en-US").format(Math.round(value))
 }
 
-interface StatCardProps {
+interface AnimatedStatCardProps {
   title: string
-  value: string
+  value: number
+  formatter: (value: number) => string
   icon: React.ReactNode
   variant?: "default" | "positive" | "negative"
+  isChanged?: boolean
 }
 
-function StatCard({ title, value, icon, variant = "default" }: StatCardProps) {
+function AnimatedStatCard({
+  title,
+  value,
+  formatter,
+  icon,
+  variant = "default",
+  isChanged = false,
+}: AnimatedStatCardProps) {
+  const animatedValue = useAnimatedNumber(value)
   const valueColor =
     variant === "positive"
       ? "text-green-500"
@@ -62,7 +108,7 @@ function StatCard({ title, value, icon, variant = "default" }: StatCardProps) {
         : "text-foreground"
 
   return (
-    <Card>
+    <Card className={`transition-all duration-300 ${isChanged ? "ring-2 ring-primary/50" : ""}`}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium text-muted-foreground">
           {title}
@@ -70,7 +116,9 @@ function StatCard({ title, value, icon, variant = "default" }: StatCardProps) {
         <div className="text-muted-foreground">{icon}</div>
       </CardHeader>
       <CardContent>
-        <div className={`text-2xl font-bold ${valueColor}`}>{value}</div>
+        <div className={`text-2xl font-bold tabular-nums transition-colors duration-300 ${valueColor}`}>
+          {formatter(animatedValue)}
+        </div>
       </CardContent>
     </Card>
   )
@@ -95,13 +143,37 @@ export function ChallengeStats() {
     "/api/challenge-stats",
     fetcher,
     {
-      refreshInterval: 5 * 60 * 1000, // Refresh every 5 minutes
-      revalidateOnFocus: false,
+      refreshInterval: 30 * 1000, // Refresh every 30 seconds for live updates
+      revalidateOnFocus: true,
     }
   )
 
   const stats = data?.data
   const apiError = data?.error || (error ? "Failed to fetch data" : null)
+
+  // Track which values changed
+  const previousStats = useRef<ChallengeStats | null>(null)
+  const [changedFields, setChangedFields] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (stats && previousStats.current) {
+      const changed = new Set<string>()
+      const fields = Object.keys(stats) as (keyof ChallengeStats)[]
+
+      fields.forEach((field) => {
+        if (stats[field] !== previousStats.current?.[field]) {
+          changed.add(field)
+        }
+      })
+
+      if (changed.size > 0) {
+        setChangedFields(changed)
+        // Clear highlight after animation
+        setTimeout(() => setChangedFields(new Set()), 1000)
+      }
+    }
+    previousStats.current = stats ?? null
+  }, [stats])
 
   return (
     <div className="space-y-6">
@@ -109,7 +181,7 @@ export function ChallengeStats() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Challenge Stats</h2>
           <p className="text-muted-foreground">
-            Campaign performance metrics from Google Sheets
+            Campaign performance metrics for the Your First Salon Suite Challenge
           </p>
         </div>
         <Button
@@ -143,44 +215,59 @@ export function ChallengeStats() {
           Array.from({ length: 8 }).map((_, i) => <StatCardSkeleton key={i} />)
         ) : stats ? (
           <>
-            <StatCard
+            <AnimatedStatCard
               title="Total Ad Spend"
-              value={formatCurrency(stats.totalAdSpend)}
+              value={stats.totalAdSpend}
+              formatter={formatCurrency}
               icon={<DollarSign className="h-4 w-4" />}
+              isChanged={changedFields.has("totalAdSpend")}
             />
-            <StatCard
+            <AnimatedStatCard
               title="Total Registrants"
-              value={formatNumber(stats.totalRegistrants)}
+              value={stats.totalRegistrants}
+              formatter={formatNumber}
               icon={<Users className="h-4 w-4" />}
+              isChanged={changedFields.has("totalRegistrants")}
             />
-            <StatCard
+            <AnimatedStatCard
               title="Cost per Registrant"
-              value={formatCurrency(stats.costPerRegistrant)}
+              value={stats.costPerRegistrant}
+              formatter={formatCurrency}
               icon={<DollarSign className="h-4 w-4" />}
+              isChanged={changedFields.has("costPerRegistrant")}
             />
-            <StatCard
+            <AnimatedStatCard
               title="Total Tickets Sold"
-              value={formatNumber(stats.totalTicketsSold)}
+              value={stats.totalTicketsSold}
+              formatter={formatNumber}
               icon={<Ticket className="h-4 w-4" />}
+              isChanged={changedFields.has("totalTicketsSold")}
             />
-            <StatCard
+            <AnimatedStatCard
               title="Ticket Sales Revenue"
-              value={formatCurrency(stats.ticketSalesRevenue)}
+              value={stats.ticketSalesRevenue}
+              formatter={formatCurrency}
               icon={<DollarSign className="h-4 w-4" />}
+              isChanged={changedFields.has("ticketSalesRevenue")}
             />
-            <StatCard
+            <AnimatedStatCard
               title="Cost Per Ticket"
-              value={formatCurrency(stats.costPerTicket)}
+              value={stats.costPerTicket}
+              formatter={formatCurrency}
               icon={<DollarSign className="h-4 w-4" />}
+              isChanged={changedFields.has("costPerTicket")}
             />
-            <StatCard
+            <AnimatedStatCard
               title="Bridge Sales"
-              value={formatCurrency(stats.bridgeSales)}
+              value={stats.bridgeSales}
+              formatter={formatCurrency}
               icon={<DollarSign className="h-4 w-4" />}
+              isChanged={changedFields.has("bridgeSales")}
             />
-            <StatCard
+            <AnimatedStatCard
               title="Net Profit"
-              value={formatCurrency(stats.netProfit)}
+              value={stats.netProfit}
+              formatter={formatCurrency}
               icon={
                 stats.netProfit >= 0 ? (
                   <TrendingUp className="h-4 w-4" />
@@ -189,12 +276,15 @@ export function ChallengeStats() {
                 )
               }
               variant={stats.netProfit >= 0 ? "positive" : "negative"}
+              isChanged={changedFields.has("netProfit")}
             />
           </>
         ) : (
           Array.from({ length: 8 }).map((_, i) => <StatCardSkeleton key={i} />)
         )}
       </div>
+
+      <LiveFeedWidget />
     </div>
   )
 }

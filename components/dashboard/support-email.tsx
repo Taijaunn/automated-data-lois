@@ -1,41 +1,488 @@
 "use client"
 
+import { useState } from "react"
+import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Mail,
+  MailOpen,
+  RefreshCw,
+  AlertCircle,
+  Inbox,
+  ChevronDown,
+  ChevronUp,
+  Reply,
+  Send,
+  X,
+  Loader2,
+  CheckCircle,
+  Paperclip,
+} from "lucide-react"
+
+interface EmailMessage {
+  id: string
+  subject: string
+  from: {
+    name: string
+    email: string
+  }
+  receivedDateTime: string
+  bodyPreview: string
+  body?: string
+  isRead: boolean
+  hasAttachments: boolean
+  importance: string
+}
+
+interface ApiResponse {
+  success: boolean
+  data: {
+    emails: EmailMessage[]
+    unreadCount: number
+  } | null
+  error: string | null
+}
+
+interface EmailDetailResponse {
+  success: boolean
+  data: EmailMessage | null
+  error: string | null
+}
+
+const fetcher = (url: string) => fetch(url).then((res) => res.json())
+
+function formatRelativeTime(dateString: string): string {
+  const date = new Date(dateString)
+  const now = Date.now()
+  const diff = now - date.getTime()
+
+  const seconds = Math.floor(diff / 1000)
+  const minutes = Math.floor(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  const days = Math.floor(hours / 24)
+
+  if (days > 0) return `${days}d ago`
+  if (hours > 0) return `${hours}h ago`
+  if (minutes > 0) return `${minutes}m ago`
+  return "Just now"
+}
+
+function formatDateTime(dateString: string): string {
+  const date = new Date(dateString)
+  return date.toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })
+}
+
+function EmailCard({
+  email,
+  isExpanded,
+  onToggle,
+  onMarkRead,
+  onReply,
+  mutate,
+}: {
+  email: EmailMessage
+  isExpanded: boolean
+  onToggle: () => void
+  onMarkRead: (id: string, isRead: boolean) => void
+  onReply: (id: string) => void
+  mutate: () => void
+}) {
+  const [body, setBody] = useState<string | null>(null)
+  const [loadingBody, setLoadingBody] = useState(false)
+  const [replyMode, setReplyMode] = useState(false)
+  const [replyText, setReplyText] = useState("")
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(false)
+
+  const handleExpand = async () => {
+    onToggle()
+    if (!isExpanded && !body) {
+      setLoadingBody(true)
+      try {
+        const res = await fetch(`/api/support-email/${email.id}`)
+        const data: EmailDetailResponse = await res.json()
+        if (data.success && data.data) {
+          setBody(data.data.body || "")
+          // Mark as read when opened
+          if (!email.isRead) {
+            onMarkRead(email.id, true)
+          }
+        }
+      } catch (err) {
+        console.error("Error fetching email body:", err)
+      } finally {
+        setLoadingBody(false)
+      }
+    }
+  }
+
+  const handleMarkRead = async (e: React.MouseEvent) => {
+    e.stopPropagation()
+    onMarkRead(email.id, !email.isRead)
+  }
+
+  const handleReply = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    setReplyMode(true)
+  }
+
+  const handleSendReply = async () => {
+    if (!replyText.trim()) return
+
+    setSending(true)
+    try {
+      const res = await fetch(`/api/support-email/${email.id}/reply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: replyText }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setSent(true)
+        setTimeout(() => {
+          setReplyMode(false)
+          setReplyText("")
+          setSent(false)
+          mutate()
+        }, 1500)
+      }
+    } catch (err) {
+      console.error("Error sending reply:", err)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleCancelReply = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    setReplyMode(false)
+    setReplyText("")
+  }
+
+  return (
+    <div
+      className={`rounded-lg border transition-colors ${
+        !email.isRead ? "bg-muted/30 border-primary/20" : ""
+      }`}
+    >
+      <div
+        className="flex items-start gap-4 p-4 cursor-pointer hover:bg-muted/50"
+        onClick={handleExpand}
+      >
+        <div className="flex flex-col items-center gap-1 pt-1">
+          {!email.isRead ? (
+            <Mail className="h-4 w-4 text-primary" />
+          ) : (
+            <MailOpen className="h-4 w-4 text-muted-foreground" />
+          )}
+          {email.hasAttachments && (
+            <Paperclip className="h-3 w-3 text-muted-foreground" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-sm truncate ${!email.isRead ? "font-semibold" : ""}`}>
+              {email.from.name}
+            </span>
+            <span className="text-xs text-muted-foreground whitespace-nowrap">
+              {formatRelativeTime(email.receivedDateTime)}
+            </span>
+          </div>
+          <p className={`text-sm truncate ${!email.isRead ? "font-medium" : ""}`}>
+            {email.subject}
+          </p>
+          {!isExpanded && (
+            <p className="text-xs text-muted-foreground line-clamp-2">
+              {email.bodyPreview}
+            </p>
+          )}
+        </div>
+        <div className="shrink-0">
+          {isExpanded ? (
+            <ChevronUp className="h-4 w-4 text-muted-foreground" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          )}
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="px-4 pb-4 space-y-4">
+          <div className="border-t pt-4">
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-xs text-muted-foreground">
+                <span className="font-medium">{email.from.email}</span>
+                <span className="mx-2">•</span>
+                <span>{formatDateTime(email.receivedDateTime)}</span>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleMarkRead}
+                  className="h-8 text-xs"
+                >
+                  {email.isRead ? (
+                    <>
+                      <Mail className="h-3 w-3 mr-1" /> Mark unread
+                    </>
+                  ) : (
+                    <>
+                      <MailOpen className="h-3 w-3 mr-1" /> Mark read
+                    </>
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleReply}
+                  className="h-8 text-xs"
+                >
+                  <Reply className="h-3 w-3 mr-1" /> Reply
+                </Button>
+              </div>
+            </div>
+
+            {loadingBody ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : body ? (
+              <div
+                className="prose prose-sm max-w-none dark:prose-invert text-sm overflow-auto max-h-[400px] bg-muted/30 rounded-md p-4"
+                dangerouslySetInnerHTML={{ __html: body }}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">{email.bodyPreview}</p>
+            )}
+          </div>
+
+          {replyMode && (
+            <div className="border-t pt-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <Reply className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm font-medium">Reply to {email.from.name}</span>
+              </div>
+              <Textarea
+                placeholder="Type your reply..."
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                className="min-h-[100px]"
+                disabled={sending || sent}
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleCancelReply}
+                  disabled={sending}
+                >
+                  <X className="h-4 w-4 mr-1" /> Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleSendReply}
+                  disabled={sending || sent || !replyText.trim()}
+                >
+                  {sent ? (
+                    <>
+                      <CheckCircle className="h-4 w-4 mr-1" /> Sent!
+                    </>
+                  ) : sending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" /> Sending...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 mr-1" /> Send Reply
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EmailSkeleton() {
+  return (
+    <div className="flex items-start gap-4 rounded-lg border p-4">
+      <Skeleton className="h-4 w-4 mt-1" />
+      <div className="flex-1 space-y-2">
+        <div className="flex items-center justify-between">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-3 w-16" />
+        </div>
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-3 w-full" />
+      </div>
+    </div>
+  )
+}
 
 export function SupportEmail() {
+  const { data, error, isLoading, mutate } = useSWR<ApiResponse>(
+    "/api/support-email",
+    fetcher,
+    {
+      refreshInterval: 60 * 1000,
+      revalidateOnFocus: true,
+    }
+  )
+
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+
+  const emails = data?.data?.emails || []
+  const unreadCount = data?.data?.unreadCount || 0
+  const apiError = data?.error || (error ? "Failed to fetch emails" : null)
+
+  const handleToggle = (id: string) => {
+    setExpandedId(expandedId === id ? null : id)
+  }
+
+  const handleMarkRead = async (id: string, isRead: boolean) => {
+    // Optimistic update
+    mutate(
+      (current) => {
+        if (!current?.data) return current
+        return {
+          ...current,
+          data: {
+            ...current.data,
+            emails: current.data.emails.map((e) =>
+              e.id === id ? { ...e, isRead } : e
+            ),
+            unreadCount: isRead
+              ? current.data.unreadCount - 1
+              : current.data.unreadCount + 1,
+          },
+        }
+      },
+      false
+    )
+
+    try {
+      await fetch(`/api/support-email/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isRead }),
+      })
+    } catch (err) {
+      console.error("Error updating email:", err)
+      mutate() // Revert on error
+    }
+  }
+
+  const handleReply = (id: string) => {
+    // Reply is handled within EmailCard
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Support Email</h2>
-        <p className="text-muted-foreground">
-          Manage support inbox via Nylas
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Support Email</h2>
+          <p className="text-muted-foreground">
+            challenge@thesalonsuitemodel.com
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => mutate()}
+          disabled={isLoading}
+        >
+          <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
+
+      {apiError && !isLoading && (
+        <Card className="border-destructive">
+          <CardContent className="flex items-center gap-4 py-4">
+            <AlertCircle className="h-5 w-5 text-destructive" />
+            <div className="flex-1">
+              <p className="text-sm font-medium">Error loading emails</p>
+              <p className="text-sm text-muted-foreground">{apiError}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => mutate()}>
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Inbox</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium text-muted-foreground">
+            Unread Emails
+          </CardTitle>
+          <Mail className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <ScrollArea className="h-[500px]">
-            <div className="space-y-2">
-              {Array.from({ length: 10 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-4 rounded-lg border p-4 hover:bg-muted/50 cursor-pointer"
-                >
-                  <Skeleton className="h-2 w-2 rounded-full" />
-                  <div className="flex-1 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Skeleton className="h-4 w-32" />
-                      <Skeleton className="h-3 w-16" />
-                    </div>
-                    <Skeleton className="h-4 w-48" />
-                    <Skeleton className="h-3 w-full" />
-                  </div>
+          {isLoading ? (
+            <Skeleton className="h-8 w-16" />
+          ) : (
+            <div className="text-2xl font-bold">{unreadCount}</div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <Inbox className="h-4 w-4" />
+            Inbox
+            {emails.length > 0 && (
+              <Badge variant="secondary" className="text-xs ml-auto">
+                {emails.length} emails
+              </Badge>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ScrollArea className="h-[500px] pr-4">
+            <div className="space-y-3">
+              {isLoading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <EmailSkeleton key={i} />
+                ))
+              ) : emails.length > 0 ? (
+                emails.map((email) => (
+                  <EmailCard
+                    key={email.id}
+                    email={email}
+                    isExpanded={expandedId === email.id}
+                    onToggle={() => handleToggle(email.id)}
+                    onMarkRead={handleMarkRead}
+                    onReply={handleReply}
+                    mutate={mutate}
+                  />
+                ))
+              ) : (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <Inbox className="h-10 w-10 text-muted-foreground mb-4" />
+                  <p className="text-sm text-muted-foreground">
+                    No emails to display. Your inbox is empty.
+                  </p>
                 </div>
-              ))}
+              )}
             </div>
           </ScrollArea>
         </CardContent>
