@@ -140,13 +140,13 @@ function cleanEmailAddress(address: string | undefined): string {
   return address;
 }
 
-// Get list of recent emails from all folders
+// Get list of recent emails from inbox only
 export async function getEmails(limit: number = 10): Promise<EmailListResponse> {
   const client = getGraphClient();
 
-  // Get emails from inbox with conversationId, flag, and sender
+  // Get emails from inbox only (not sent items) with conversationId, flag, and sender
   const response = await client
-    .api(`/users/${MAILBOX}/messages`)
+    .api(`/users/${MAILBOX}/mailFolders/inbox/messages`)
     .top(limit)
     .select("id,subject,conversationId,from,sender,receivedDateTime,bodyPreview,isRead,hasAttachments,importance,flag")
     .orderby("receivedDateTime desc")
@@ -199,6 +199,51 @@ export async function getEmails(limit: number = 10): Promise<EmailListResponse> 
   return {
     emails,
     unreadCount: unreadResponse.unreadItemCount || 0,
+  };
+}
+
+// Get list of sent emails
+export async function getSentEmails(limit: number = 25): Promise<EmailListResponse> {
+  const client = getGraphClient();
+
+  const response = await client
+    .api(`/users/${MAILBOX}/mailFolders/sentitems/messages`)
+    .top(limit)
+    .select("id,subject,conversationId,toRecipients,sentDateTime,bodyPreview,hasAttachments,importance,flag")
+    .orderby("sentDateTime desc")
+    .get();
+
+  const emails: EmailMessage[] = response.value.map((msg: any) => {
+    // For sent emails, show the recipient(s) instead of sender
+    const toRecipients = msg.toRecipients || [];
+    const firstRecipient = toRecipients[0]?.emailAddress;
+    const recipientCount = toRecipients.length;
+
+    let recipientName = firstRecipient?.name || firstRecipient?.address || "Unknown";
+    if (recipientCount > 1) {
+      recipientName = `${recipientName} +${recipientCount - 1} more`;
+    }
+
+    return {
+      id: msg.id,
+      subject: msg.subject || "(No Subject)",
+      conversationId: msg.conversationId || "",
+      from: {
+        name: recipientName,
+        email: firstRecipient?.address || "",
+      },
+      receivedDateTime: msg.sentDateTime, // Use sentDateTime for sent emails
+      bodyPreview: msg.bodyPreview || "",
+      isRead: true, // Sent emails are always "read"
+      hasAttachments: msg.hasAttachments,
+      importance: msg.importance,
+      flag: msg.flag,
+    };
+  });
+
+  return {
+    emails,
+    unreadCount: 0, // No unread count for sent items
   };
 }
 

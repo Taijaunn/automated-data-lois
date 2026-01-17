@@ -55,13 +55,17 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
-  const { setOpenMobile, isMobile } = useSidebar()
+  const { setOpenMobile, setOpen, isMobile } = useSidebar()
 
   const handleNavClick = (itemId: string) => {
     onViewChange(itemId)
     // Close mobile menu after navigation
     if (isMobile) {
       setOpenMobile(false)
+    }
+    // Auto-collapse sidebar when Support Email is clicked (for more screen space)
+    if (itemId === "email" && !isMobile) {
+      setOpen(false)
     }
   }
 

@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from "react"
 import useSWR from "swr"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,7 +24,9 @@ import {
   AlertCircle,
   Inbox,
   Reply,
+  Forward,
   Send,
+  SendHorizonal,
   X,
   Loader2,
   CheckCircle,
@@ -43,6 +46,9 @@ import {
   Bold,
   Italic,
   Underline,
+  Lock,
+  ShieldAlert,
+  ArrowLeft,
 } from "lucide-react"
 import {
   Tooltip,
@@ -102,6 +108,7 @@ interface EmailDetailResponse {
 }
 
 type FilterType = "all" | "unread" | "replied" | "starred"
+type TabType = "inbox" | "sent"
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
@@ -371,7 +378,7 @@ function ComposeEmailModal({
 
     setSending(true)
     try {
-      const fullBody = signature ? `${body}<br><br>${signature.replace(/\n/g, "<br>")}` : body
+      const fullBody = signature ? `${body}<br><br><strong>${signature.replace(/\n/g, "<br>")}</strong>` : body
       const res = await fetch("/api/support-email/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -439,7 +446,7 @@ function ComposeEmailModal({
       {signature && (
         <div className="text-xs text-muted-foreground border-t pt-2">
           <p className="font-medium mb-1">Signature:</p>
-          <p className="whitespace-pre-wrap">{signature}</p>
+          <p className="whitespace-pre-wrap font-bold">{signature}</p>
         </div>
       )}
       <div className="flex justify-end gap-2">
@@ -593,11 +600,13 @@ function EmailListItem({
   isSelected,
   onClick,
   onToggleStar,
+  isSentTab = false,
 }: {
   email: EmailMessage
   isSelected: boolean
   onClick: () => void
   onToggleStar: (e: React.MouseEvent) => void
+  isSentTab?: boolean
 }) {
   const isStarred = email.flag?.flagStatus === "flagged"
   const hasReply = !!email.reply
@@ -606,7 +615,7 @@ function EmailListItem({
     <div
       className={`flex items-start gap-3 p-3 cursor-pointer border-b last:border-b-0 transition-colors ${
         isSelected ? "bg-primary/10" : "hover:bg-muted/50"
-      } ${!email.isRead ? "bg-muted/30" : ""}`}
+      } ${!email.isRead && !isSentTab ? "bg-muted/30" : ""}`}
       onClick={onClick}
     >
       <button
@@ -623,22 +632,29 @@ function EmailListItem({
       </button>
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-sm truncate ${!email.isRead ? "font-semibold" : ""}`}>
-            {email.from.name}
+          <span className={`text-sm truncate ${!email.isRead && !isSentTab ? "font-semibold" : ""}`}>
+            {isSentTab ? (
+              <span className="flex items-center gap-1">
+                <span className="text-muted-foreground text-xs">To:</span>
+                {email.from.name}
+              </span>
+            ) : (
+              email.from.name
+            )}
           </span>
           <span className="text-xs text-muted-foreground whitespace-nowrap">
             {formatRelativeTime(email.receivedDateTime)}
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <p className={`text-sm truncate flex-1 ${!email.isRead ? "font-medium" : ""}`}>
+          <p className={`text-sm truncate flex-1 ${!email.isRead && !isSentTab ? "font-medium" : ""}`}>
             {email.subject}
           </p>
           <div className="flex items-center gap-1 shrink-0">
             {email.hasAttachments && (
               <Paperclip className="h-3 w-3 text-muted-foreground" />
             )}
-            {hasReply && (
+            {hasReply && !isSentTab && (
               <Badge variant="outline" className="bg-green-500/10 text-green-600 border-green-500/30 text-[10px] px-1">
                 <CheckCircle className="h-2.5 w-2.5" />
               </Badge>
@@ -661,6 +677,8 @@ function EmailDetailView({
   onReply,
   mutate,
   signature,
+  isMobile = false,
+  onBack,
 }: {
   email: EmailMessage | null
   onMarkRead: (id: string, isRead: boolean) => void
@@ -668,6 +686,8 @@ function EmailDetailView({
   onReply: () => void
   mutate: () => void
   signature: string
+  isMobile?: boolean
+  onBack?: () => void
 }) {
   const [body, setBody] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<EmailAttachment[]>([])
@@ -675,6 +695,11 @@ function EmailDetailView({
   const [loadingBody, setLoadingBody] = useState(false)
   const [replyMode, setReplyMode] = useState(false)
   const [replyText, setReplyText] = useState("")
+  const [forwardMode, setForwardMode] = useState(false)
+  const [forwardTo, setForwardTo] = useState("")
+  const [forwardText, setForwardText] = useState("")
+  const [recentContacts, setRecentContacts] = useState<string[]>([])
+  const [showForwardSuggestions, setShowForwardSuggestions] = useState(false)
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [showOurReply, setShowOurReply] = useState(false)
@@ -688,6 +713,9 @@ function EmailDetailView({
       setLoadingBody(true)
       setReplyMode(false)
       setReplyText("")
+      setForwardMode(false)
+      setForwardTo("")
+      setForwardText("")
       setShowOurReply(false)
 
       fetch(`/api/support-email/${email.id}`)
@@ -708,12 +736,30 @@ function EmailDetailView({
     }
   }, [email?.id])
 
+  // Fetch recent contacts for forward autocomplete
+  useEffect(() => {
+    fetch("/api/support-email/contacts")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.data) {
+          setRecentContacts(data.data)
+        }
+      })
+      .catch(console.error)
+  }, [])
+
+  const filteredForwardContacts = useMemo(() => {
+    if (!forwardTo.trim()) return recentContacts.slice(0, 5)
+    const query = forwardTo.toLowerCase().split(",").pop()?.trim() || ""
+    return recentContacts.filter((c) => c.toLowerCase().includes(query)).slice(0, 5)
+  }, [forwardTo, recentContacts])
+
   const handleSendReply = async () => {
     if (!replyText.replace(/<[^>]*>/g, "").trim() || !email) return
 
     setSending(true)
     try {
-      const fullReply = signature ? `${replyText}<br><br>${signature.replace(/\n/g, "<br>")}` : replyText
+      const fullReply = signature ? `${replyText}<br><br><strong>${signature.replace(/\n/g, "<br>")}</strong>` : replyText
       const res = await fetch(`/api/support-email/${email.id}/reply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -734,6 +780,62 @@ function EmailDetailView({
     } finally {
       setSending(false)
     }
+  }
+
+  const handleSendForward = async () => {
+    const recipients = forwardTo
+      .split(",")
+      .map((e) => e.trim())
+      .filter((e) => e)
+
+    if (recipients.length === 0 || !email) return
+
+    setSending(true)
+    try {
+      const originalMessage = `
+        <br><br>---------- Forwarded message ----------<br>
+        <strong>From:</strong> ${email.from.name} &lt;${email.from.email}&gt;<br>
+        <strong>Date:</strong> ${formatDateTime(email.receivedDateTime)}<br>
+        <strong>Subject:</strong> ${email.subject}<br><br>
+        ${body || email.bodyPreview}
+      `
+      const forwardBody = signature
+        ? `${forwardText}<br><br><strong>${signature.replace(/\n/g, "<br>")}</strong>${originalMessage}`
+        : `${forwardText}${originalMessage}`
+
+      const res = await fetch("/api/support-email/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: recipients,
+          subject: `Fwd: ${email.subject}`,
+          message: forwardBody,
+        }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setSent(true)
+        setTimeout(() => {
+          setForwardMode(false)
+          setForwardTo("")
+          setForwardText("")
+          setSent(false)
+          mutate()
+        }, 1500)
+      }
+    } catch (err) {
+      console.error("Error forwarding email:", err)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const selectForwardContact = (contact: string) => {
+    const parts = forwardTo.split(",").map((e) => e.trim())
+    parts.pop()
+    parts.push(contact)
+    setForwardTo(parts.join(", ") + ", ")
+    setShowForwardSuggestions(false)
   }
 
   const downloadAttachment = async (attachment: EmailAttachment) => {
@@ -777,12 +879,23 @@ function EmailDetailView({
   const hasReply = email.reply || replyInfo
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full overflow-hidden">
       {/* Email Header */}
-      <div className="p-4 border-b space-y-3">
+      <div className="p-4 border-b space-y-3 shrink-0">
+        {/* Mobile back button */}
+        {isMobile && onBack && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            className="h-8 -ml-2 mb-2"
+          >
+            <ArrowLeft className="h-4 w-4 mr-1" /> Back to list
+          </Button>
+        )}
         <div className="flex items-start justify-between gap-2">
-          <h2 className="text-lg font-semibold">{email.subject}</h2>
-          <div className="flex items-center gap-1 shrink-0">
+          <h2 className={`font-semibold ${isMobile ? "text-base" : "text-lg"}`}>{email.subject}</h2>
+          <div className={`flex items-center shrink-0 ${isMobile ? "gap-0" : "gap-1"}`}>
             <Button
               variant="ghost"
               size="icon"
@@ -795,29 +908,47 @@ function EmailDetailView({
                 }`}
               />
             </Button>
+            {!isMobile && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onMarkRead(email.id, !email.isRead)}
+                className="h-8 text-xs"
+              >
+                {email.isRead ? (
+                  <>
+                    <Mail className="h-3 w-3 mr-1" /> Mark unread
+                  </>
+                ) : (
+                  <>
+                    <MailOpen className="h-3 w-3 mr-1" /> Mark read
+                  </>
+                )}
+              </Button>
+            )}
             <Button
               variant="ghost"
-              size="sm"
-              onClick={() => onMarkRead(email.id, !email.isRead)}
-              className="h-8 text-xs"
+              size={isMobile ? "icon" : "sm"}
+              onClick={() => {
+                setReplyMode(true)
+                setForwardMode(false)
+              }}
+              className={isMobile ? "h-8 w-8" : "h-8 text-xs"}
             >
-              {email.isRead ? (
-                <>
-                  <Mail className="h-3 w-3 mr-1" /> Mark unread
-                </>
-              ) : (
-                <>
-                  <MailOpen className="h-3 w-3 mr-1" /> Mark read
-                </>
-              )}
+              <Reply className={isMobile ? "h-4 w-4" : "h-3 w-3 mr-1"} />
+              {!isMobile && " Reply"}
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              onClick={() => setReplyMode(true)}
-              className="h-8 text-xs"
+              size={isMobile ? "icon" : "sm"}
+              onClick={() => {
+                setForwardMode(true)
+                setReplyMode(false)
+              }}
+              className={isMobile ? "h-8 w-8" : "h-8 text-xs"}
             >
-              <Reply className="h-3 w-3 mr-1" /> Reply
+              <Forward className={isMobile ? "h-4 w-4" : "h-3 w-3 mr-1"} />
+              {!isMobile && " Forward"}
             </Button>
           </div>
         </div>
@@ -844,7 +975,7 @@ function EmailDetailView({
       </div>
 
       {/* Email Body */}
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 min-h-0">
         <div className="p-4 space-y-4">
           {loadingBody ? (
             <div className="flex items-center justify-center py-8">
@@ -856,7 +987,8 @@ function EmailDetailView({
               <div>
                 {body ? (
                   <div
-                    className="prose prose-sm max-w-none dark:prose-invert"
+                    className="prose prose-sm max-w-none dark:prose-invert break-words overflow-hidden"
+                    style={{ wordBreak: "break-word" }}
                     dangerouslySetInnerHTML={{ __html: body }}
                   />
                 ) : (
@@ -951,7 +1083,7 @@ function EmailDetailView({
               />
               {signature && (
                 <div className="text-xs text-muted-foreground border-l-2 pl-2">
-                  <p className="whitespace-pre-wrap">{signature}</p>
+                  <p className="whitespace-pre-wrap font-bold">{signature}</p>
                 </div>
               )}
               <div className="flex justify-end gap-2">
@@ -982,6 +1114,88 @@ function EmailDetailView({
                   ) : (
                     <>
                       <Send className="h-4 w-4 mr-1" /> Send Reply
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Forward Form */}
+          {forwardMode && (
+            <div className="border-t pt-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <Forward className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm font-medium">Forward email</span>
+              </div>
+              <div className="relative">
+                <Input
+                  placeholder="To (comma separated)"
+                  value={forwardTo}
+                  onChange={(e) => setForwardTo(e.target.value)}
+                  onFocus={() => setShowForwardSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowForwardSuggestions(false), 200)}
+                  disabled={sending || sent}
+                />
+                {showForwardSuggestions && filteredForwardContacts.length > 0 && (
+                  <div className="absolute z-10 w-full mt-1 bg-background border rounded-md shadow-lg max-h-40 overflow-auto">
+                    {filteredForwardContacts.map((contact) => (
+                      <button
+                        key={contact}
+                        className="w-full px-3 py-2 text-left text-sm hover:bg-muted"
+                        onMouseDown={() => selectForwardContact(contact)}
+                      >
+                        {contact}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <RichTextEditor
+                value={forwardText}
+                onChange={setForwardText}
+                placeholder="Add a message (optional)..."
+                disabled={sending || sent}
+                minHeight="80px"
+              />
+              {signature && (
+                <div className="text-xs text-muted-foreground border-l-2 pl-2">
+                  <p className="whitespace-pre-wrap font-bold">{signature}</p>
+                </div>
+              )}
+              <div className="text-xs text-muted-foreground bg-muted/50 rounded p-2">
+                <p className="font-medium mb-1">Original message from {email.from.name}:</p>
+                <p className="line-clamp-2">{email.bodyPreview}</p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setForwardMode(false)
+                    setForwardTo("")
+                    setForwardText("")
+                  }}
+                  disabled={sending}
+                >
+                  <X className="h-4 w-4 mr-1" /> Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleSendForward}
+                  disabled={sending || sent || !forwardTo.trim()}
+                >
+                  {sent ? (
+                    <>
+                      <CheckCircle className="h-4 w-4 mr-1" /> Sent!
+                    </>
+                  ) : sending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" /> Sending...
+                    </>
+                  ) : (
+                    <>
+                      <Forward className="h-4 w-4 mr-1" /> Forward
                     </>
                   )}
                 </Button>
@@ -1068,15 +1282,67 @@ function ResizablePanel({
       >
         <GripVertical className="h-4 w-4 text-muted-foreground" />
       </div>
-      <div className="flex-1 min-w-0">{rightPanel}</div>
+      <div className="flex-1 min-w-0 h-full overflow-hidden">{rightPanel}</div>
     </div>
   )
 }
 
+// Password protection helper
+const EMAIL_AUTH_KEY = "support-email-authenticated"
+const CORRECT_PASSWORD = "5million"
+
+function getEmailAuth(): boolean {
+  if (typeof window === "undefined") return false
+  return sessionStorage.getItem(EMAIL_AUTH_KEY) === "true"
+}
+
+function setEmailAuth(value: boolean): void {
+  if (typeof window !== "undefined") {
+    if (value) {
+      sessionStorage.setItem(EMAIL_AUTH_KEY, "true")
+    } else {
+      sessionStorage.removeItem(EMAIL_AUTH_KEY)
+    }
+  }
+}
+
 // Main Component
 export function SupportEmail() {
+  // Password protection state
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [password, setPassword] = useState("")
+  const [passwordError, setPasswordError] = useState(false)
+
+  // Check authentication on mount
+  useEffect(() => {
+    setIsAuthenticated(getEmailAuth())
+  }, [])
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (password === CORRECT_PASSWORD) {
+      setEmailAuth(true)
+      setIsAuthenticated(true)
+      setPasswordError(false)
+    } else {
+      setPasswordError(true)
+      setPassword("")
+    }
+  }
+
+  const [activeTab, setActiveTab] = useState<TabType>("inbox")
+
   const { data, error, isLoading, mutate } = useSWR<ApiResponse>(
-    "/api/support-email",
+    isAuthenticated ? "/api/support-email" : null,
+    fetcher,
+    {
+      refreshInterval: 60 * 1000,
+      revalidateOnFocus: true,
+    }
+  )
+
+  const { data: sentData, error: sentError, isLoading: sentLoading, mutate: mutateSent } = useSWR<ApiResponse>(
+    isAuthenticated && activeTab === "sent" ? "/api/support-email/sent" : null,
     fetcher,
     {
       refreshInterval: 60 * 1000,
@@ -1096,22 +1362,39 @@ export function SupportEmail() {
     setSignatureState(getSignature())
   }, [])
 
-  const emails = data?.data?.emails || []
-  const unreadCount = emails.filter((e) => !e.isRead).length
-  const repliedCount = emails.filter((e) => e.reply).length
-  const starredCount = emails.filter((e) => e.flag?.flagStatus === "flagged").length
-  const apiError = data?.error || (error ? "Failed to fetch emails" : null)
+  // Clear selection when switching tabs
+  useEffect(() => {
+    setSelectedId(null)
+    setFilter("all")
+    setSearchQuery("")
+  }, [activeTab])
+
+  const inboxEmails = data?.data?.emails || []
+  const sentEmails = sentData?.data?.emails || []
+  const emails = activeTab === "inbox" ? inboxEmails : sentEmails
+  const currentLoading = activeTab === "inbox" ? isLoading : sentLoading
+  const currentMutate = activeTab === "inbox" ? mutate : mutateSent
+
+  const unreadCount = inboxEmails.filter((e) => !e.isRead).length
+  const repliedCount = inboxEmails.filter((e) => e.reply).length
+  const starredCount = inboxEmails.filter((e) => e.flag?.flagStatus === "flagged").length
+  const apiError = activeTab === "inbox"
+    ? (data?.error || (error ? "Failed to fetch emails" : null))
+    : (sentData?.error || (sentError ? "Failed to fetch sent emails" : null))
 
   // Filter and search emails
   const filteredEmails = useMemo(() => {
     let result = emails
 
-    if (filter === "unread") {
-      result = result.filter((e) => !e.isRead)
-    } else if (filter === "replied") {
-      result = result.filter((e) => e.reply)
-    } else if (filter === "starred") {
-      result = result.filter((e) => e.flag?.flagStatus === "flagged")
+    // Only apply inbox-specific filters when on inbox tab
+    if (activeTab === "inbox") {
+      if (filter === "unread") {
+        result = result.filter((e) => !e.isRead)
+      } else if (filter === "replied") {
+        result = result.filter((e) => e.reply)
+      } else if (filter === "starred") {
+        result = result.filter((e) => e.flag?.flagStatus === "flagged")
+      }
     }
 
     if (searchQuery.trim()) {
@@ -1126,19 +1409,71 @@ export function SupportEmail() {
     }
 
     return result
-  }, [emails, filter, searchQuery])
+  }, [emails, filter, searchQuery, activeTab])
 
   const groupedEmails = useMemo(() => groupEmailsByDate(filteredEmails), [filteredEmails])
+
+  const isMobile = useIsMobile()
 
   const selectedEmail = useMemo(
     () => emails.find((e) => e.id === selectedId) || null,
     [emails, selectedId]
   )
 
+  // Password protection gate - must be after all hooks
+  if (!isAuthenticated) {
+    return (
+      <div className="relative h-[calc(100vh-120px)] flex items-center justify-center">
+        {/* Blurred background */}
+        <div className="absolute inset-0 bg-gradient-to-br from-muted/80 to-muted backdrop-blur-xl" />
+
+        {/* Password prompt card */}
+        <Card className="relative z-10 w-full max-w-md mx-4 shadow-2xl">
+          <CardHeader className="text-center space-y-2">
+            <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-2">
+              <Lock className="h-8 w-8 text-primary" />
+            </div>
+            <CardTitle className="text-xl">Protected Area</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Enter the password to access Support Email
+            </p>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handlePasswordSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Input
+                  type="password"
+                  placeholder="Enter password..."
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    setPasswordError(false)
+                  }}
+                  className={passwordError ? "border-destructive" : ""}
+                  autoFocus
+                />
+                {passwordError && (
+                  <div className="flex items-center gap-2 text-destructive text-sm">
+                    <ShieldAlert className="h-4 w-4" />
+                    <span>Incorrect password. Please try again.</span>
+                  </div>
+                )}
+              </div>
+              <Button type="submit" className="w-full" disabled={!password.trim()}>
+                <Lock className="h-4 w-4 mr-2" />
+                Unlock
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   const handleSelectEmail = (id: string) => {
     setSelectedId(id)
-    // Only auto-mark as read if NOT in unread filter mode
-    if (filter !== "unread") {
+    // Only auto-mark as read if on inbox tab and NOT in unread filter mode
+    if (activeTab === "inbox" && filter !== "unread") {
       const email = emails.find((e) => e.id === id)
       if (email && !email.isRead) {
         handleMarkRead(id, true)
@@ -1218,17 +1553,48 @@ export function SupportEmail() {
     setSearchQuery("")
   }
 
-  const hasActiveFilters = filter !== "all" || searchQuery.trim() !== ""
+  const hasActiveFilters = (activeTab === "inbox" && filter !== "all") || searchQuery.trim() !== ""
 
   // Left Panel - Email List
   const leftPanel = (
     <div className="flex flex-col h-full overflow-hidden">
+      {/* Inbox / Sent Tabs */}
+      <div className="flex border-b shrink-0">
+        <button
+          onClick={() => setActiveTab("inbox")}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
+            activeTab === "inbox"
+              ? "border-b-2 border-primary text-primary bg-muted/30"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+          }`}
+        >
+          <Inbox className="h-4 w-4" />
+          Inbox
+          {unreadCount > 0 && (
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+              {unreadCount}
+            </Badge>
+          )}
+        </button>
+        <button
+          onClick={() => setActiveTab("sent")}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
+            activeTab === "sent"
+              ? "border-b-2 border-primary text-primary bg-muted/30"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+          }`}
+        >
+          <SendHorizonal className="h-4 w-4" />
+          Sent
+        </button>
+      </div>
+
       {/* Search */}
       <div className="p-3 border-b shrink-0">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search emails..."
+            placeholder={activeTab === "inbox" ? "Search inbox..." : "Search sent..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9 h-9"
@@ -1236,51 +1602,53 @@ export function SupportEmail() {
         </div>
       </div>
 
-      {/* Filter Badges */}
-      <div className="p-2 border-b flex flex-wrap gap-1 shrink-0">
-        <Button
-          variant={filter === "unread" ? "secondary" : "ghost"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => handleFilterClick("unread")}
-        >
-          <Mail className="h-3 w-3 mr-1" />
-          Unread ({unreadCount})
-        </Button>
-        <Button
-          variant={filter === "replied" ? "secondary" : "ghost"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => handleFilterClick("replied")}
-        >
-          <CheckCircle className="h-3 w-3 mr-1" />
-          Replied ({repliedCount})
-        </Button>
-        <Button
-          variant={filter === "starred" ? "secondary" : "ghost"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => handleFilterClick("starred")}
-        >
-          <Star className="h-3 w-3 mr-1" />
-          Starred ({starredCount})
-        </Button>
-        {hasActiveFilters && (
+      {/* Filter Badges - Only show for inbox */}
+      {activeTab === "inbox" && (
+        <div className="p-2 border-b flex flex-wrap gap-1 shrink-0">
           <Button
-            variant="ghost"
+            variant={filter === "unread" ? "secondary" : "ghost"}
             size="sm"
             className="h-7 text-xs"
-            onClick={clearFilters}
+            onClick={() => handleFilterClick("unread")}
           >
-            <X className="h-3 w-3 mr-1" />
-            Clear
+            <Mail className="h-3 w-3 mr-1" />
+            Unread ({unreadCount})
           </Button>
-        )}
-      </div>
+          <Button
+            variant={filter === "replied" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-xs"
+            onClick={() => handleFilterClick("replied")}
+          >
+            <CheckCircle className="h-3 w-3 mr-1" />
+            Replied ({repliedCount})
+          </Button>
+          <Button
+            variant={filter === "starred" ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-xs"
+            onClick={() => handleFilterClick("starred")}
+          >
+            <Star className="h-3 w-3 mr-1" />
+            Starred ({starredCount})
+          </Button>
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={clearFilters}
+            >
+              <X className="h-3 w-3 mr-1" />
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Email List */}
       <div className="flex-1 overflow-auto">
-        {isLoading ? (
+        {currentLoading ? (
           Array.from({ length: 5 }).map((_, i) => <EmailSkeleton key={i} />)
         ) : filteredEmails.length > 0 ? (
           Array.from(groupedEmails.entries()).map(([group, groupEmails]) => (
@@ -1301,6 +1669,7 @@ export function SupportEmail() {
                       email.flag?.flagStatus !== "flagged"
                     )
                   }}
+                  isSentTab={activeTab === "sent"}
                 />
               ))}
             </div>
@@ -1311,11 +1680,18 @@ export function SupportEmail() {
               <>
                 <Search className="h-10 w-10 text-muted-foreground mb-4" />
                 <p className="text-sm text-muted-foreground mb-2">
-                  No emails match your filters
+                  No emails match your search
                 </p>
                 <Button variant="outline" size="sm" onClick={clearFilters}>
-                  Clear filters
+                  Clear search
                 </Button>
+              </>
+            ) : activeTab === "sent" ? (
+              <>
+                <SendHorizonal className="h-10 w-10 text-muted-foreground mb-4" />
+                <p className="text-sm text-muted-foreground">
+                  No sent emails yet
+                </p>
               </>
             ) : (
               <>
@@ -1340,18 +1716,22 @@ export function SupportEmail() {
       onReply={() => {}}
       mutate={mutate}
       signature={signature}
+      isMobile={isMobile}
+      onBack={() => setSelectedId(null)}
     />
   )
 
   return (
     <div className="space-y-4 h-[calc(100vh-120px)]">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Support Email</h2>
-          <p className="text-sm text-muted-foreground">
-            challenge@thesalonsuitemodel.com
-          </p>
+          <h2 className={`font-bold tracking-tight ${isMobile ? "text-xl" : "text-2xl"}`}>Support Email</h2>
+          {!isMobile && (
+            <p className="text-sm text-muted-foreground">
+              challenge@thesalonsuitemodel.com
+            </p>
+          )}
         </div>
         <div className="flex gap-2 flex-wrap">
           {/* Compose Button */}
@@ -1359,28 +1739,34 @@ export function SupportEmail() {
             <DialogTrigger asChild>
               <Button size="sm" className="gap-2">
                 <Plus className="h-4 w-4" />
-                Compose
+                {!isMobile && "Compose"}
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className={isMobile ? "max-w-[95vw] max-h-[90vh] overflow-y-auto" : "max-w-2xl"}>
               <DialogHeader>
                 <DialogTitle>Compose Email</DialogTitle>
               </DialogHeader>
               <ComposeEmailModal
                 onClose={() => setComposeOpen(false)}
-                onSent={() => mutate()}
+                onSent={() => {
+                  mutate()
+                  mutateSent()
+                }}
                 signature={signature}
               />
             </DialogContent>
           </Dialog>
 
-          {/* Starred Emails Modal */}
-          <StarredEmailsModal
-            emails={emails}
-            onSelectEmail={(id) => {
-              setSelectedId(id)
-            }}
-          />
+          {/* Starred Emails Modal - Hidden on mobile */}
+          {!isMobile && (
+            <StarredEmailsModal
+              emails={inboxEmails}
+              onSelectEmail={(id) => {
+                setActiveTab("inbox")
+                setSelectedId(id)
+              }}
+            />
+          )}
 
           {/* Signature Settings */}
           <Dialog open={signatureOpen} onOpenChange={setSignatureOpen}>
@@ -1407,16 +1793,16 @@ export function SupportEmail() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => mutate()}
-            disabled={isLoading}
+            onClick={() => currentMutate()}
+            disabled={currentLoading}
           >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${currentLoading ? "animate-spin" : ""}`} />
           </Button>
         </div>
       </div>
 
       {/* Error Display */}
-      {apiError && !isLoading && (
+      {apiError && !currentLoading && (
         <Card className="border-destructive">
           <CardContent className="flex items-center gap-4 py-4">
             <AlertCircle className="h-5 w-5 text-destructive" />
@@ -1424,23 +1810,33 @@ export function SupportEmail() {
               <p className="text-sm font-medium">Error loading emails</p>
               <p className="text-sm text-muted-foreground">{apiError}</p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => mutate()}>
+            <Button variant="outline" size="sm" onClick={() => currentMutate()}>
               Retry
             </Button>
           </CardContent>
         </Card>
       )}
 
-      {/* Main Content - Split Panel */}
+      {/* Main Content - Split Panel (Desktop) or Single Panel (Mobile) */}
       <Card className="flex-1 overflow-hidden">
-        <div className="h-[calc(100vh-220px)]">
-          <ResizablePanel
-            leftPanel={leftPanel}
-            rightPanel={rightPanel}
-            defaultWidth={380}
-            minWidth={300}
-            maxWidth={500}
-          />
+        <div className={isMobile ? "h-[calc(100vh-200px)]" : "h-[calc(100vh-220px)]"}>
+          {isMobile ? (
+            // Mobile: Show list OR detail
+            selectedId ? (
+              <div className="h-full">{rightPanel}</div>
+            ) : (
+              <div className="h-full">{leftPanel}</div>
+            )
+          ) : (
+            // Desktop: Show resizable split panel
+            <ResizablePanel
+              leftPanel={leftPanel}
+              rightPanel={rightPanel}
+              defaultWidth={380}
+              minWidth={300}
+              maxWidth={500}
+            />
+          )}
         </div>
       </Card>
     </div>
