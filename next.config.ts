@@ -5,3 +5,4 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+// Trigger deploy Fri Jan 16 21:19:24 EST 2026
