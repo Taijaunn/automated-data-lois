@@ -28,6 +28,14 @@ export interface ReplyInfo {
   replyPreview: string;
 }
 
+export interface EmailAttachment {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+  contentBytes?: string;
+}
+
 export interface EmailMessage {
   id: string;
   subject: string;
@@ -42,6 +50,10 @@ export interface EmailMessage {
   isRead: boolean;
   hasAttachments: boolean;
   importance: string;
+  flag?: {
+    flagStatus: "notFlagged" | "flagged" | "complete";
+  };
+  attachments?: EmailAttachment[];
   reply?: ReplyInfo;
 }
 
@@ -50,25 +62,36 @@ export interface EmailListResponse {
   unreadCount: number;
 }
 
+// Store sent items with their timestamps for proper reply matching
+interface SentItemInfo {
+  sentDateTime: string;
+  bodyPreview: string;
+  body: string;
+  subject: string;
+}
+
 // Get sent items (our replies) to match with inbox emails
-async function getSentReplies(client: Client): Promise<Map<string, ReplyInfo>> {
-  const repliesMap = new Map<string, ReplyInfo>();
+async function getSentReplies(client: Client): Promise<Map<string, SentItemInfo[]>> {
+  const repliesMap = new Map<string, SentItemInfo[]>();
 
   try {
     const sentItems = await client
       .api(`/users/${MAILBOX}/mailFolders/sentitems/messages`)
       .top(50)
-      .select("conversationId,sentDateTime,bodyPreview,body")
+      .select("conversationId,sentDateTime,bodyPreview,body,subject")
       .orderby("sentDateTime desc")
       .get();
 
     for (const msg of sentItems.value) {
-      if (msg.conversationId && !repliesMap.has(msg.conversationId)) {
-        repliesMap.set(msg.conversationId, {
-          repliedAt: msg.sentDateTime,
-          replyBody: msg.body?.content || "",
-          replyPreview: msg.bodyPreview || "",
+      if (msg.conversationId) {
+        const existing = repliesMap.get(msg.conversationId) || [];
+        existing.push({
+          sentDateTime: msg.sentDateTime,
+          bodyPreview: msg.bodyPreview || "",
+          body: msg.body?.content || "",
+          subject: msg.subject || "",
         });
+        repliesMap.set(msg.conversationId, existing);
       }
     }
   } catch (error) {
@@ -78,15 +101,54 @@ async function getSentReplies(client: Client): Promise<Map<string, ReplyInfo>> {
   return repliesMap;
 }
 
+// Find if we have a reply that was sent AFTER the email was received
+function findReplyForEmail(
+  sentItems: SentItemInfo[] | undefined,
+  emailReceivedDateTime: string
+): ReplyInfo | undefined {
+  if (!sentItems || sentItems.length === 0) return undefined;
+
+  const emailReceivedTime = new Date(emailReceivedDateTime).getTime();
+
+  // Find sent items that were sent AFTER the email was received
+  // and have "Re:" in subject (indicating it's a reply)
+  for (const item of sentItems) {
+    const sentTime = new Date(item.sentDateTime).getTime();
+    const isAfterReceived = sentTime > emailReceivedTime;
+    const isReply = item.subject.toLowerCase().startsWith("re:");
+
+    if (isAfterReceived && isReply) {
+      return {
+        repliedAt: item.sentDateTime,
+        replyBody: item.body,
+        replyPreview: item.bodyPreview,
+      };
+    }
+  }
+
+  return undefined;
+}
+
+// Helper to extract clean email address (handles X500 format)
+function cleanEmailAddress(address: string | undefined): string {
+  if (!address) return "";
+  // Check if it's an X500 address format
+  if (address.startsWith("/O=") || address.startsWith("/o=")) {
+    // Try to extract email from the CN part or return empty
+    return "";
+  }
+  return address;
+}
+
 // Get list of recent emails from all folders
 export async function getEmails(limit: number = 10): Promise<EmailListResponse> {
   const client = getGraphClient();
 
-  // Get emails from inbox with conversationId
+  // Get emails from inbox with conversationId, flag, and sender
   const response = await client
     .api(`/users/${MAILBOX}/messages`)
     .top(limit)
-    .select("id,subject,conversationId,from,receivedDateTime,bodyPreview,isRead,hasAttachments,importance")
+    .select("id,subject,conversationId,from,sender,receivedDateTime,bodyPreview,isRead,hasAttachments,importance,flag")
     .orderby("receivedDateTime desc")
     .get();
 
@@ -94,21 +156,36 @@ export async function getEmails(limit: number = 10): Promise<EmailListResponse> 
   const repliesMap = await getSentReplies(client);
 
   const emails: EmailMessage[] = response.value.map((msg: any) => {
-    const reply = msg.conversationId ? repliesMap.get(msg.conversationId) : undefined;
+    // Find a reply that was sent AFTER this email was received
+    const sentItems = msg.conversationId ? repliesMap.get(msg.conversationId) : undefined;
+    const reply = findReplyForEmail(sentItems, msg.receivedDateTime);
+
+    // Try to get clean email - prefer sender over from, fallback to name-based email
+    let email = cleanEmailAddress(msg.sender?.emailAddress?.address) ||
+                cleanEmailAddress(msg.from?.emailAddress?.address);
+
+    // If still no valid email, try to construct from name if it looks like an email
+    if (!email) {
+      const name = msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "";
+      if (name.includes("@")) {
+        email = name;
+      }
+    }
 
     return {
       id: msg.id,
       subject: msg.subject || "(No Subject)",
       conversationId: msg.conversationId || "",
       from: {
-        name: msg.from?.emailAddress?.name || "Unknown",
-        email: msg.from?.emailAddress?.address || "",
+        name: msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "Unknown",
+        email: email,
       },
       receivedDateTime: msg.receivedDateTime,
       bodyPreview: msg.bodyPreview || "",
       isRead: msg.isRead,
       hasAttachments: msg.hasAttachments,
       importance: msg.importance,
+      flag: msg.flag,
       reply,
     };
   });
@@ -131,14 +208,33 @@ export async function getEmail(messageId: string): Promise<EmailMessage> {
 
   const msg = await client
     .api(`/users/${MAILBOX}/messages/${messageId}`)
-    .select("id,subject,conversationId,from,receivedDateTime,bodyPreview,body,isRead,hasAttachments,importance")
+    .select("id,subject,conversationId,from,sender,receivedDateTime,bodyPreview,body,isRead,hasAttachments,importance,flag")
     .get();
 
-  // Check if we have a reply for this conversation
+  // Check if we have a reply for this conversation that was sent AFTER this email
   let reply: ReplyInfo | undefined;
   if (msg.conversationId) {
     const repliesMap = await getSentReplies(client);
-    reply = repliesMap.get(msg.conversationId);
+    const sentItems = repliesMap.get(msg.conversationId);
+    reply = findReplyForEmail(sentItems, msg.receivedDateTime);
+  }
+
+  // Get attachments if present
+  let attachments: EmailAttachment[] | undefined;
+  if (msg.hasAttachments) {
+    attachments = await getEmailAttachments(messageId);
+  }
+
+  // Try to get clean email - prefer sender over from
+  let email = cleanEmailAddress(msg.sender?.emailAddress?.address) ||
+              cleanEmailAddress(msg.from?.emailAddress?.address);
+
+  // If still no valid email, try to construct from name if it looks like an email
+  if (!email) {
+    const name = msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "";
+    if (name.includes("@")) {
+      email = name;
+    }
   }
 
   return {
@@ -146,8 +242,8 @@ export async function getEmail(messageId: string): Promise<EmailMessage> {
     subject: msg.subject || "(No Subject)",
     conversationId: msg.conversationId || "",
     from: {
-      name: msg.from?.emailAddress?.name || "Unknown",
-      email: msg.from?.emailAddress?.address || "",
+      name: msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "Unknown",
+      email: email,
     },
     receivedDateTime: msg.receivedDateTime,
     bodyPreview: msg.bodyPreview || "",
@@ -155,6 +251,8 @@ export async function getEmail(messageId: string): Promise<EmailMessage> {
     isRead: msg.isRead,
     hasAttachments: msg.hasAttachments,
     importance: msg.importance,
+    flag: msg.flag,
+    attachments,
     reply,
   };
 }
@@ -187,8 +285,140 @@ export async function replyToEmail(messageId: string, replyBody: string): Promis
       message: {
         body: {
           contentType: "HTML",
-          content: replyBody.replace(/\n/g, "<br>"),
+          content: replyBody,
         },
       },
     });
+}
+
+// Get email attachments
+export async function getEmailAttachments(messageId: string): Promise<EmailAttachment[]> {
+  const client = getGraphClient();
+
+  try {
+    const response = await client
+      .api(`/users/${MAILBOX}/messages/${messageId}/attachments`)
+      .get();
+
+    return response.value.map((att: any) => ({
+      id: att.id,
+      name: att.name,
+      contentType: att.contentType,
+      size: att.size,
+      contentBytes: att.contentBytes,
+    }));
+  } catch (error) {
+    console.error("Error fetching attachments:", error);
+    return [];
+  }
+}
+
+// Get single attachment with content
+export async function getAttachment(messageId: string, attachmentId: string): Promise<EmailAttachment | null> {
+  const client = getGraphClient();
+
+  try {
+    const att = await client
+      .api(`/users/${MAILBOX}/messages/${messageId}/attachments/${attachmentId}`)
+      .get();
+
+    return {
+      id: att.id,
+      name: att.name,
+      contentType: att.contentType,
+      size: att.size,
+      contentBytes: att.contentBytes,
+    };
+  } catch (error) {
+    console.error("Error fetching attachment:", error);
+    return null;
+  }
+}
+
+// Toggle flag/star on email
+export async function toggleEmailFlag(messageId: string, flagged: boolean): Promise<void> {
+  const client = getGraphClient();
+
+  await client
+    .api(`/users/${MAILBOX}/messages/${messageId}`)
+    .patch({
+      flag: {
+        flagStatus: flagged ? "flagged" : "notFlagged",
+      },
+    });
+}
+
+// Send a new email (not a reply)
+export async function sendNewEmail(
+  to: string[],
+  subject: string,
+  body: string,
+  cc?: string[],
+  bcc?: string[]
+): Promise<void> {
+  const client = getGraphClient();
+
+  const toRecipients = to.map((email) => ({
+    emailAddress: { address: email },
+  }));
+
+  const ccRecipients = cc?.map((email) => ({
+    emailAddress: { address: email },
+  }));
+
+  const bccRecipients = bcc?.map((email) => ({
+    emailAddress: { address: email },
+  }));
+
+  await client.api(`/users/${MAILBOX}/sendMail`).post({
+    message: {
+      subject,
+      body: {
+        contentType: "HTML",
+        content: body,
+      },
+      toRecipients,
+      ccRecipients,
+      bccRecipients,
+    },
+  });
+}
+
+// Get recent email addresses (for compose autocomplete)
+export async function getRecentContacts(): Promise<string[]> {
+  const client = getGraphClient();
+
+  try {
+    // Get recent sent items to extract email addresses
+    const sentItems = await client
+      .api(`/users/${MAILBOX}/mailFolders/sentitems/messages`)
+      .top(50)
+      .select("toRecipients,ccRecipients")
+      .orderby("sentDateTime desc")
+      .get();
+
+    const emailSet = new Set<string>();
+
+    for (const msg of sentItems.value) {
+      if (msg.toRecipients) {
+        for (const recipient of msg.toRecipients) {
+          if (recipient.emailAddress?.address) {
+            emailSet.add(recipient.emailAddress.address);
+          }
+        }
+      }
+      if (msg.ccRecipients) {
+        for (const recipient of msg.ccRecipients) {
+          if (recipient.emailAddress?.address) {
+            emailSet.add(recipient.emailAddress.address);
+          }
+        }
+      }
+    }
+
+    return Array.from(emailSet).slice(0, 20);
+  } catch (error) {
+    console.error("Error fetching recent contacts:", error);
+    return [];
+  }
 }
