@@ -3,6 +3,29 @@ const WEBINARJAM_API_BASE = "https://api.webinarjam.com/webinarjam";
 // Minimum webinar ID to show (filter out older webinars)
 const MIN_WEBINAR_ID = 80;
 
+// Simple in-memory cache for webinar stats
+// Past webinars don't change, so we can cache them indefinitely
+interface CachedStats {
+  data: WebinarStats;
+  timestamp: number;
+}
+
+const statsCache = new Map<string, CachedStats>();
+const CACHE_DURATION_MS = 60 * 60 * 1000; // 1 hour for recent webinars
+const PAST_WEBINAR_CACHE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours for past webinars
+
+function isCacheValid(cached: CachedStats, isPastWebinar: boolean): boolean {
+  const maxAge = isPastWebinar ? PAST_WEBINAR_CACHE_DURATION_MS : CACHE_DURATION_MS;
+  return Date.now() - cached.timestamp < maxAge;
+}
+
+function isPastWebinar(scheduleDate?: Date): boolean {
+  if (!scheduleDate) return false;
+  // Consider a webinar "past" if it's more than 1 day old
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  return scheduleDate < oneDayAgo;
+}
+
 export interface Webinar {
   webinar_id: string;
   name: string;
@@ -166,6 +189,15 @@ async function fetchAllRegistrants(apiKey: string, webinarId: string): Promise<R
 }
 
 export async function getWebinarStats(webinarId: string): Promise<WebinarStats> {
+  // Check cache first
+  const cached = statsCache.get(webinarId);
+  if (cached && isCacheValid(cached, isPastWebinar(cached.data.scheduleDate))) {
+    console.log(`[WebinarJam] Using cached stats for webinar ${webinarId}`);
+    return cached.data;
+  }
+
+  console.log(`[WebinarJam] Fetching fresh stats for webinar ${webinarId}`);
+
   const apiKey = process.env.WEBINARJAM_API_KEY;
 
   if (!apiKey) {
@@ -211,7 +243,7 @@ export async function getWebinarStats(webinarId: string): Promise<WebinarStats> 
       ? Math.round((totalAttendees / totalRegistrants) * 100 * 100) / 100
       : 0;
 
-  return {
+  const stats: WebinarStats = {
     webinarId: webinar.webinar_id,
     webinarName: webinar.name,
     scheduleDate,
@@ -220,4 +252,12 @@ export async function getWebinarStats(webinarId: string): Promise<WebinarStats> 
     noShows,
     showRate,
   };
+
+  // Cache the result
+  statsCache.set(webinarId, {
+    data: stats,
+    timestamp: Date.now(),
+  });
+
+  return stats;
 }

@@ -17,6 +17,12 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 interface LinkItem {
   label: string
@@ -61,39 +67,54 @@ const challengeLinks: LinkItem[] = [
 function LinkCard({ link }: { link: LinkItem }) {
   const [copied, setCopied] = useState(false)
 
-  const handleCopy = async () => {
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
     await navigator.clipboard.writeText(link.url)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
+  // Get a shortened display version of the URL
+  const displayUrl = link.url
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+
   return (
-    <Card>
+    <Card className="overflow-hidden">
       <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-start gap-3 min-w-0 flex-1">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              {link.icon}
-            </div>
-            <div className="space-y-1 min-w-0 flex-1">
-              <h3 className="font-medium text-sm">{link.label}</h3>
-              <p className="text-xs text-muted-foreground">{link.description}</p>
-              <a
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-primary hover:underline flex items-center gap-1 mt-1 break-all"
-              >
-                <span className="truncate">{link.url}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
-              </a>
-            </div>
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            {link.icon}
+          </div>
+          <div className="flex-1 min-w-0 space-y-1">
+            <h3 className="font-medium text-sm">{link.label}</h3>
+            <p className="text-xs text-muted-foreground">{link.description}</p>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-primary hover:underline inline-flex items-center gap-1 mt-1 max-w-full"
+                  >
+                    <span className="truncate block max-w-[180px]">{displayUrl}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
+                  </a>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-xs">
+                  <p className="break-all text-xs">{link.url}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
           <Button
             variant="ghost"
             size="icon"
             onClick={handleCopy}
             className="shrink-0 h-8 w-8"
+            title="Copy URL"
           >
             {copied ? (
               <Check className="h-4 w-4 text-green-500" />
@@ -175,63 +196,6 @@ export function ChallengeAssets() {
                 Open Ad Library
               </Button>
             </a>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Funnel Overview Section */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Funnel Overview</CardTitle>
-          <CardDescription>Understanding the challenge funnel top to bottom</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3">
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/10 text-blue-500 font-semibold text-sm">
-                1
-              </div>
-              <div>
-                <p className="font-medium text-sm">Facebook/Meta Ads</p>
-                <p className="text-xs text-muted-foreground">Traffic source driving registrations</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-500/10 text-purple-500 font-semibold text-sm">
-                2
-              </div>
-              <div>
-                <p className="font-medium text-sm">Registration Page</p>
-                <p className="text-xs text-muted-foreground">yourfirstsalonsuite.com - Captures leads</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-green-500/10 text-green-500 font-semibold text-sm">
-                3
-              </div>
-              <div>
-                <p className="font-medium text-sm">Webinar (Thu/Sun 7PM EST)</p>
-                <p className="text-xs text-muted-foreground">Live presentation via WebinarJam</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-500/10 text-amber-500 font-semibold text-sm">
-                4
-              </div>
-              <div>
-                <p className="font-medium text-sm">Ticket Sales</p>
-                <p className="text-xs text-muted-foreground">VIP and standard ticket purchases</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500 font-semibold text-sm">
-                5
-              </div>
-              <div>
-                <p className="font-medium text-sm">Bridge Sales</p>
-                <p className="text-xs text-muted-foreground">Upsells and additional program enrollment</p>
-              </div>
-            </div>
           </div>
         </CardContent>
       </Card>
