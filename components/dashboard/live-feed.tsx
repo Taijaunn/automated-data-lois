@@ -68,16 +68,24 @@ function MessageCard({ message }: { message: SlackMessage }) {
 
   return (
     <div className="flex items-start gap-4 rounded-lg border p-4 transition-colors hover:bg-muted/50">
-      <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${config.color}`}
-      >
-        <Icon className="h-5 w-5" />
-      </div>
+      {message.userImage ? (
+        <img
+          src={message.userImage}
+          alt={message.username}
+          className="h-10 w-10 shrink-0 rounded-full"
+        />
+      ) : (
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500/10`}
+        >
+          <Bell className="h-5 w-5 text-amber-500" />
+        </div>
+      )}
       <div className="flex-1 space-y-1 overflow-hidden">
         <div className="flex items-center gap-2">
-          <Bell className="h-3 w-3 text-amber-500" />
           <span className="font-medium text-sm">{message.username}</span>
-          <Badge variant="outline" className="text-xs">
+          <Badge variant="outline" className={`text-xs ${config.color}`}>
+            <Icon className="h-3 w-3 mr-1" />
             {config.label}
           </Badge>
         </div>
