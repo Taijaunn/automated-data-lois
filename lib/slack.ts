@@ -316,6 +316,12 @@ function formatRelativeTime(timestamp: string): string {
   return "Just now";
 }
 
+// Default bot info when user lookup fails
+const DEFAULT_BOT = {
+  name: "Automated Offers Bot",
+  icon: "🔔",
+};
+
 async function getUserInfo(
   token: string,
   userId: string
@@ -346,17 +352,15 @@ async function getUserInfo(
       return result;
     }
 
-    // If missing_scope error, cache a placeholder to avoid repeated failed calls
-    if (data.error === "missing_scope") {
-      const fallback = { name: `User` };
-      userCache.set(userId, fallback);
-      return fallback;
-    }
+    // If missing_scope error or other error, use default bot name
+    const fallback = { name: DEFAULT_BOT.name };
+    userCache.set(userId, fallback);
+    return fallback;
   } catch (error) {
     console.error("Error fetching user info:", error);
   }
 
-  return { name: "User" };
+  return { name: DEFAULT_BOT.name };
 }
 
 export async function getSlackMessages(limit: number = 10): Promise<SlackMessage[]> {

@@ -14,6 +14,7 @@ import {
   MessageSquare,
   RefreshCw,
   AlertCircle,
+  Bell,
 } from "lucide-react"
 
 interface SlackMessage {
@@ -74,6 +75,7 @@ function MessageCard({ message }: { message: SlackMessage }) {
       </div>
       <div className="flex-1 space-y-1 overflow-hidden">
         <div className="flex items-center gap-2">
+          <Bell className="h-3 w-3 text-amber-500" />
           <span className="font-medium text-sm">{message.username}</span>
           <Badge variant="outline" className="text-xs">
             {config.label}
