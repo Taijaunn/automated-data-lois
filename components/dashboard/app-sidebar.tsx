@@ -46,8 +46,6 @@ const navItems = [
     title: "Support Email",
     icon: Inbox,
     id: "email",
-    disabled: true,
-    comingSoon: true,
   },
 ]
 
