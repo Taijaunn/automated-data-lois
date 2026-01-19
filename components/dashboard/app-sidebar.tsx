@@ -6,6 +6,7 @@ import {
   Radio,
   Video,
   FolderOpen,
+  TrendingUp,
 } from "lucide-react"
 
 import {
@@ -20,8 +21,17 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
+import type { LucideIcon } from "lucide-react"
 
-const navItems = [
+interface NavItem {
+  title: string
+  icon: LucideIcon
+  id: string
+  disabled?: boolean
+  badge?: string
+}
+
+const navItems: NavItem[] = [
   {
     title: "Challenge Stats",
     icon: BarChart3,
@@ -46,6 +56,13 @@ const navItems = [
     title: "Support Email",
     icon: Inbox,
     id: "email",
+  },
+  {
+    title: "Sales Team",
+    icon: TrendingUp,
+    id: "sales",
+    disabled: true,
+    badge: "(Soon)",
   },
 ]
 
@@ -83,12 +100,16 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.id}>
                   <SidebarMenuButton
-                    onClick={() => handleNavClick(item.id)}
+                    onClick={() => !item.disabled && handleNavClick(item.id)}
                     isActive={activeView === item.id}
-                    className="cursor-pointer"
+                    className={item.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}
+                    disabled={item.disabled}
                   >
                     <item.icon className="h-4 w-4" />
                     <span>{item.title}</span>
+                    {item.badge && (
+                      <span className="ml-auto text-xs text-muted-foreground">{item.badge}</span>
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
