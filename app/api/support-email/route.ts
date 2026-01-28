@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
-import { getEmails } from "@/lib/microsoft-graph";
+import { getEmails, getEmailsWithDateRange } from "@/lib/microsoft-graph";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const data = await getEmails(25);
+    const { searchParams } = new URL(request.url);
+    const days = parseInt(searchParams.get("days") || "7");
+    const limit = parseInt(searchParams.get("limit") || "100");
+
+    // If days parameter is specified and greater than 7, use date range query
+    const data = days > 7
+      ? await getEmailsWithDateRange(limit, days)
+      : await getEmails(Math.min(limit, 100));
 
     return NextResponse.json({
       success: true,

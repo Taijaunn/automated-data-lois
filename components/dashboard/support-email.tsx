@@ -49,6 +49,19 @@ import {
   Lock,
   ShieldAlert,
   ArrowLeft,
+  CheckSquare,
+  Square,
+  Trash2,
+  FolderPlus,
+  FolderOpen,
+  Folder,
+  MoreHorizontal,
+  Archive,
+  Users,
+  ChevronDown,
+  ChevronRight,
+  Edit2,
+  Move,
 } from "lucide-react"
 import {
   Tooltip,
@@ -56,6 +69,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 // Types
 interface ReplyInfo {
@@ -109,6 +128,29 @@ interface EmailDetailResponse {
 
 type FilterType = "all" | "unread" | "replied" | "starred"
 type TabType = "inbox" | "sent"
+type DateRangeType = "7" | "14" | "30"
+type ViewModeType = "list" | "conversation"
+
+interface MailFolder {
+  id: string
+  displayName: string
+  parentFolderId?: string
+  childFolderCount: number
+  totalItemCount: number
+  unreadItemCount: number
+  isSystemFolder?: boolean
+}
+
+interface ConversationGroup {
+  conversationId: string
+  senderEmail: string
+  senderName: string
+  subject: string
+  emails: EmailMessage[]
+  latestEmail: EmailMessage
+  unreadCount: number
+  hasReply: boolean
+}
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
@@ -148,30 +190,54 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function getDateGroup(dateString: string): string {
+function getDateGroup(dateString: string, daysBack: number = 7): string {
   const date = new Date(dateString)
   const now = new Date()
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000)
+  const twoDaysAgo = new Date(today.getTime() - 2 * 24 * 60 * 60 * 1000)
+  const threeDaysAgo = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000)
   const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)
+  const twoWeeksAgo = new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000)
+  const threeWeeksAgo = new Date(today.getTime() - 21 * 24 * 60 * 60 * 1000)
 
   if (date >= today) return "Today"
   if (date >= yesterday) return "Yesterday"
+
+  if (daysBack <= 7) {
+    if (date >= weekAgo) return "This Week"
+    return "Earlier"
+  }
+
+  // For extended date range (14 or 30 days)
+  if (date >= twoDaysAgo) return "2 Days Ago"
+  if (date >= threeDaysAgo) return "3 Days Ago"
   if (date >= weekAgo) return "This Week"
-  return "Earlier"
+  if (date >= twoWeeksAgo) return "Last Week"
+  if (date >= threeWeeksAgo) return "2 Weeks Ago"
+  return "3+ Weeks Ago"
 }
 
-function groupEmailsByDate(emails: EmailMessage[]): Map<string, EmailMessage[]> {
+function groupEmailsByDate(emails: EmailMessage[], daysBack: number = 7): Map<string, EmailMessage[]> {
   const groups = new Map<string, EmailMessage[]>()
-  const order = ["Today", "Yesterday", "This Week", "Earlier"]
+  const order = daysBack <= 7
+    ? ["Today", "Yesterday", "This Week", "Earlier"]
+    : ["Today", "Yesterday", "2 Days Ago", "3 Days Ago", "This Week", "Last Week", "2 Weeks Ago", "3+ Weeks Ago"]
 
   for (const group of order) {
     groups.set(group, [])
   }
 
   for (const email of emails) {
-    const group = getDateGroup(email.receivedDateTime)
-    groups.get(group)?.push(email)
+    const group = getDateGroup(email.receivedDateTime, daysBack)
+    const emailGroup = groups.get(group)
+    if (emailGroup) {
+      emailGroup.push(email)
+    } else {
+      // Fallback for any missed groups
+      const earlierGroup = groups.get(daysBack <= 7 ? "Earlier" : "3+ Weeks Ago")
+      earlierGroup?.push(email)
+    }
   }
 
   // Remove empty groups
@@ -180,6 +246,47 @@ function groupEmailsByDate(emails: EmailMessage[]): Map<string, EmailMessage[]> 
       groups.delete(key)
     }
   }
+
+  return groups
+}
+
+// Group emails by conversation/sender for threading view
+function groupEmailsByConversation(emails: EmailMessage[]): ConversationGroup[] {
+  const conversationMap = new Map<string, ConversationGroup>()
+
+  for (const email of emails) {
+    // Use conversationId if available, otherwise group by sender email
+    const groupKey = email.conversationId || email.from.email
+
+    if (conversationMap.has(groupKey)) {
+      const group = conversationMap.get(groupKey)!
+      group.emails.push(email)
+      if (new Date(email.receivedDateTime) > new Date(group.latestEmail.receivedDateTime)) {
+        group.latestEmail = email
+        group.subject = email.subject
+      }
+      if (!email.isRead) group.unreadCount++
+      if (email.reply) group.hasReply = true
+    } else {
+      conversationMap.set(groupKey, {
+        conversationId: email.conversationId || groupKey,
+        senderEmail: email.from.email,
+        senderName: email.from.name,
+        subject: email.subject,
+        emails: [email],
+        latestEmail: email,
+        unreadCount: email.isRead ? 0 : 1,
+        hasReply: !!email.reply,
+      })
+    }
+  }
+
+  // Sort by latest email date
+  const groups = Array.from(conversationMap.values())
+  groups.sort((a, b) =>
+    new Date(b.latestEmail.receivedDateTime).getTime() -
+    new Date(a.latestEmail.receivedDateTime).getTime()
+  )
 
   return groups
 }
@@ -598,26 +705,44 @@ function StarredEmailsModal({
 function EmailListItem({
   email,
   isSelected,
+  isChecked,
   onClick,
   onToggleStar,
+  onToggleCheck,
   isSentTab = false,
+  showCheckbox = false,
 }: {
   email: EmailMessage
   isSelected: boolean
+  isChecked?: boolean
   onClick: () => void
   onToggleStar: (e: React.MouseEvent) => void
+  onToggleCheck?: (e: React.MouseEvent) => void
   isSentTab?: boolean
+  showCheckbox?: boolean
 }) {
   const isStarred = email.flag?.flagStatus === "flagged"
   const hasReply = !!email.reply
 
   return (
     <div
-      className={`flex items-start gap-3 p-3 cursor-pointer border-b last:border-b-0 transition-colors ${
-        isSelected ? "bg-primary/10" : "hover:bg-muted/50"
+      className={`flex items-start gap-2 p-3 cursor-pointer border-b last:border-b-0 transition-colors ${
+        isSelected ? "bg-primary/10" : isChecked ? "bg-blue-500/10" : "hover:bg-muted/50"
       } ${!email.isRead && !isSentTab ? "bg-muted/30" : ""}`}
       onClick={onClick}
     >
+      {showCheckbox && (
+        <button
+          onClick={onToggleCheck}
+          className="shrink-0 mt-0.5"
+        >
+          {isChecked ? (
+            <CheckSquare className="h-4 w-4 text-primary" />
+          ) : (
+            <Square className="h-4 w-4 text-muted-foreground hover:text-primary" />
+          )}
+        </button>
+      )}
       <button
         onClick={onToggleStar}
         className="shrink-0 mt-0.5"
@@ -663,6 +788,83 @@ function EmailListItem({
         </div>
         <p className="text-xs text-muted-foreground line-clamp-1">
           {email.bodyPreview}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+// Conversation List Item (for threaded view)
+function ConversationListItem({
+  conversation,
+  isSelected,
+  isChecked,
+  onClick,
+  onToggleCheck,
+  showCheckbox = false,
+}: {
+  conversation: ConversationGroup
+  isSelected: boolean
+  isChecked?: boolean
+  onClick: () => void
+  onToggleCheck?: (e: React.MouseEvent) => void
+  showCheckbox?: boolean
+}) {
+  return (
+    <div
+      className={`flex items-start gap-2 p-3 cursor-pointer border-b last:border-b-0 transition-colors ${
+        isSelected ? "bg-primary/10" : isChecked ? "bg-blue-500/10" : "hover:bg-muted/50"
+      } ${conversation.unreadCount > 0 ? "bg-muted/30" : ""}`}
+      onClick={onClick}
+    >
+      {showCheckbox && (
+        <button
+          onClick={onToggleCheck}
+          className="shrink-0 mt-0.5"
+        >
+          {isChecked ? (
+            <CheckSquare className="h-4 w-4 text-primary" />
+          ) : (
+            <Square className="h-4 w-4 text-muted-foreground hover:text-primary" />
+          )}
+        </button>
+      )}
+      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-medium shrink-0">
+        {conversation.senderName.charAt(0).toUpperCase()}
+      </div>
+      <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-sm truncate ${conversation.unreadCount > 0 ? "font-semibold" : ""}`}>
+            {conversation.senderName}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {conversation.emails.length > 1 && (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                {conversation.emails.length}
+              </Badge>
+            )}
+            <span className="text-xs text-muted-foreground whitespace-nowrap">
+              {formatRelativeTime(conversation.latestEmail.receivedDateTime)}
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <p className={`text-sm truncate flex-1 ${conversation.unreadCount > 0 ? "font-medium" : ""}`}>
+            {conversation.subject}
+          </p>
+          <div className="flex items-center gap-1 shrink-0">
+            {conversation.latestEmail.hasAttachments && (
+              <Paperclip className="h-3 w-3 text-muted-foreground" />
+            )}
+            {conversation.hasReply && (
+              <Badge variant="outline" className="bg-green-500/10 text-green-600 border-green-500/30 text-[10px] px-1">
+                <CheckCircle className="h-2.5 w-2.5" />
+              </Badge>
+            )}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground line-clamp-1">
+          {conversation.latestEmail.bodyPreview}
         </p>
       </div>
     </div>
@@ -1331,9 +1533,34 @@ export function SupportEmail() {
   }
 
   const [activeTab, setActiveTab] = useState<TabType>("inbox")
+  const [dateRange] = useState<DateRangeType>("30")
+  const [viewMode, setViewMode] = useState<ViewModeType>("list")
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selectMode, setSelectMode] = useState(false)
+  const [folders, setFolders] = useState<MailFolder[]>([])
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null)
+  const [showFolderPanel, setShowFolderPanel] = useState(false)
+  const [createFolderOpen, setCreateFolderOpen] = useState(false)
+  const [newFolderName, setNewFolderName] = useState("")
+  const [movingEmails, setMovingEmails] = useState(false)
+  const [bulkActionLoading, setBulkActionLoading] = useState(false)
+
+  // Fetch folders
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetch("/api/support-email/folders")
+        .then(res => res.json())
+        .then(data => {
+          if (data.success && data.data) {
+            setFolders(data.data)
+          }
+        })
+        .catch(console.error)
+    }
+  }, [isAuthenticated])
 
   const { data, error, isLoading, mutate } = useSWR<ApiResponse>(
-    isAuthenticated ? "/api/support-email" : null,
+    isAuthenticated ? `/api/support-email?days=${dateRange}&limit=100` : null,
     fetcher,
     {
       refreshInterval: 60 * 1000,
@@ -1343,6 +1570,16 @@ export function SupportEmail() {
 
   const { data: sentData, error: sentError, isLoading: sentLoading, mutate: mutateSent } = useSWR<ApiResponse>(
     isAuthenticated && activeTab === "sent" ? "/api/support-email/sent" : null,
+    fetcher,
+    {
+      refreshInterval: 60 * 1000,
+      revalidateOnFocus: true,
+    }
+  )
+
+  // Fetch folder emails when a folder is selected
+  const { data: folderData, error: folderError, isLoading: folderLoading, mutate: mutateFolder } = useSWR<ApiResponse>(
+    isAuthenticated && selectedFolderId ? `/api/support-email/folders/${selectedFolderId}?limit=100` : null,
     fetcher,
     {
       refreshInterval: 60 * 1000,
@@ -1367,13 +1604,30 @@ export function SupportEmail() {
     setSelectedId(null)
     setFilter("all")
     setSearchQuery("")
+    setSelectedFolderId(null) // Clear folder selection when switching tabs
+    setSelectedIds(new Set())
+    setSelectMode(false)
   }, [activeTab])
 
   const inboxEmails = data?.data?.emails || []
   const sentEmails = sentData?.data?.emails || []
-  const emails = activeTab === "inbox" ? inboxEmails : sentEmails
-  const currentLoading = activeTab === "inbox" ? isLoading : sentLoading
-  const currentMutate = activeTab === "inbox" ? mutate : mutateSent
+  const folderEmails = folderData?.data?.emails || []
+
+  // Determine which emails to show based on current view
+  const emails = selectedFolderId
+    ? folderEmails
+    : (activeTab === "inbox" ? inboxEmails : sentEmails)
+  const currentLoading = selectedFolderId
+    ? folderLoading
+    : (activeTab === "inbox" ? isLoading : sentLoading)
+  const currentMutate = selectedFolderId
+    ? mutateFolder
+    : (activeTab === "inbox" ? mutate : mutateSent)
+
+  // Get current folder name for display
+  const currentFolderName = selectedFolderId
+    ? folders.find(f => f.id === selectedFolderId)?.displayName
+    : null
 
   const unreadCount = inboxEmails.filter((e) => !e.isRead).length
   const repliedCount = inboxEmails.filter((e) => e.reply).length
@@ -1411,14 +1665,21 @@ export function SupportEmail() {
     return result
   }, [emails, filter, searchQuery, activeTab])
 
-  const groupedEmails = useMemo(() => groupEmailsByDate(filteredEmails), [filteredEmails])
+  const groupedEmails = useMemo(() => groupEmailsByDate(filteredEmails, parseInt(dateRange)), [filteredEmails, dateRange])
+  const conversationGroups = useMemo(() => groupEmailsByConversation(filteredEmails), [filteredEmails])
 
   const isMobile = useIsMobile()
 
-  const selectedEmail = useMemo(
-    () => emails.find((e) => e.id === selectedId) || null,
-    [emails, selectedId]
-  )
+  const selectedEmail = useMemo(() => {
+    // Search in current view emails first
+    const found = emails.find((e) => e.id === selectedId)
+    if (found) return found
+    // Also search in inbox if viewing a folder (for consistency)
+    if (selectedFolderId) {
+      return inboxEmails.find((e) => e.id === selectedId) || null
+    }
+    return null
+  }, [emails, selectedId, inboxEmails, selectedFolderId])
 
   // Password protection gate - must be after all hooks
   if (!isAuthenticated) {
@@ -1555,39 +1816,206 @@ export function SupportEmail() {
 
   const hasActiveFilters = (activeTab === "inbox" && filter !== "all") || searchQuery.trim() !== ""
 
+  // Multi-select handlers
+  const toggleSelectMode = () => {
+    setSelectMode(!selectMode)
+    if (selectMode) {
+      setSelectedIds(new Set())
+    }
+  }
+
+  const toggleEmailSelection = (id: string) => {
+    const newSelected = new Set(selectedIds)
+    if (newSelected.has(id)) {
+      newSelected.delete(id)
+    } else {
+      newSelected.add(id)
+    }
+    setSelectedIds(newSelected)
+  }
+
+  const selectAllEmails = () => {
+    if (selectedIds.size === filteredEmails.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(filteredEmails.map(e => e.id)))
+    }
+  }
+
+  const clearSelection = () => {
+    setSelectedIds(new Set())
+    setSelectMode(false)
+  }
+
+  // Bulk action handlers
+  const handleBulkAction = async (action: string, options?: Record<string, string>) => {
+    if (selectedIds.size === 0) return
+    setBulkActionLoading(true)
+
+    try {
+      const res = await fetch("/api/support-email/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          messageIds: Array.from(selectedIds),
+          ...options,
+        }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        clearSelection()
+        mutate()
+      }
+    } catch (err) {
+      console.error("Error performing bulk action:", err)
+    } finally {
+      setBulkActionLoading(false)
+    }
+  }
+
+  // Folder management handlers
+  const createFolder = async () => {
+    if (!newFolderName.trim()) return
+
+    try {
+      const res = await fetch("/api/support-email/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName: newFolderName.trim() }),
+      })
+      const data = await res.json()
+      if (data.success && data.data) {
+        setFolders([...folders, data.data])
+        setNewFolderName("")
+        setCreateFolderOpen(false)
+      }
+    } catch (err) {
+      console.error("Error creating folder:", err)
+    }
+  }
+
+  const deleteFolder = async (folderId: string) => {
+    try {
+      const res = await fetch(`/api/support-email/folders/${folderId}`, {
+        method: "DELETE",
+      })
+      const data = await res.json()
+      if (data.success) {
+        setFolders(folders.filter(f => f.id !== folderId))
+        if (selectedFolderId === folderId) {
+          setSelectedFolderId(null)
+        }
+      }
+    } catch (err) {
+      console.error("Error deleting folder:", err)
+    }
+  }
+
+  const moveEmailsToFolder = async (folderId: string) => {
+    if (selectedIds.size === 0) return
+    setMovingEmails(true)
+    setBulkActionLoading(true)
+
+    try {
+      const res = await fetch("/api/support-email/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "move",
+          messageIds: Array.from(selectedIds),
+          destinationFolderId: folderId,
+        }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        // Clear selection and refresh
+        setSelectedIds(new Set())
+        setSelectMode(false)
+        // Refresh both inbox and folders
+        mutate()
+        refreshFolders()
+        if (selectedFolderId) {
+          mutateFolder()
+        }
+      }
+    } catch (err) {
+      console.error("Error moving emails to folder:", err)
+    } finally {
+      setMovingEmails(false)
+      setBulkActionLoading(false)
+    }
+  }
+
+  const refreshFolders = async () => {
+    try {
+      const res = await fetch("/api/support-email/folders")
+      const data = await res.json()
+      if (data.success && data.data) {
+        setFolders(data.data)
+      }
+    } catch (err) {
+      console.error("Error refreshing folders:", err)
+    }
+  }
+
+  // Get custom folders only (not system folders)
+  const customFolders = folders.filter(f => !f.isSystemFolder)
+
   // Left Panel - Email List
   const leftPanel = (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* Inbox / Sent Tabs */}
-      <div className="flex border-b shrink-0">
-        <button
-          onClick={() => setActiveTab("inbox")}
-          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
-            activeTab === "inbox"
-              ? "border-b-2 border-primary text-primary bg-muted/30"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-          }`}
-        >
-          <Inbox className="h-4 w-4" />
-          Inbox
-          {unreadCount > 0 && (
+      {/* Inbox / Sent Tabs or Folder View Header */}
+      {selectedFolderId && currentFolderName ? (
+        <div className="flex items-center gap-2 px-4 py-3 border-b shrink-0 bg-primary/5">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2"
+            onClick={() => setSelectedFolderId(null)}
+          >
+            <ArrowLeft className="h-4 w-4 mr-1" />
+            Back
+          </Button>
+          <div className="flex items-center gap-2">
+            <Folder className="h-4 w-4 text-primary" />
+            <span className="font-medium text-sm">{currentFolderName}</span>
             <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-              {unreadCount}
+              {folderEmails.length} emails
             </Badge>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab("sent")}
-          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
-            activeTab === "sent"
-              ? "border-b-2 border-primary text-primary bg-muted/30"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-          }`}
-        >
-          <SendHorizonal className="h-4 w-4" />
-          Sent
-        </button>
-      </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex border-b shrink-0">
+          <button
+            onClick={() => setActiveTab("inbox")}
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
+              activeTab === "inbox"
+                ? "border-b-2 border-primary text-primary bg-muted/30"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            }`}
+          >
+            <Inbox className="h-4 w-4" />
+            Inbox
+            {unreadCount > 0 && (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                {unreadCount}
+              </Badge>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab("sent")}
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors ${
+              activeTab === "sent"
+                ? "border-b-2 border-primary text-primary bg-muted/30"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            }`}
+          >
+            <SendHorizonal className="h-4 w-4" />
+            Sent
+          </button>
+        </div>
+      )}
 
       {/* Search */}
       <div className="p-3 border-b shrink-0">
@@ -1601,6 +2029,329 @@ export function SupportEmail() {
           />
         </div>
       </div>
+
+      {/* Toolbar Row - View Mode, Select Mode */}
+      <div className="p-2 border-b flex items-center gap-2 shrink-0 flex-wrap">
+        {/* View Mode Toggle - Only for Inbox */}
+        {activeTab === "inbox" && (
+          <TooltipProvider delayDuration={300}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={viewMode === "conversation" ? "secondary" : "ghost"}
+                  size="sm"
+                  className="h-7 text-xs px-2"
+                  onClick={() => setViewMode(viewMode === "list" ? "conversation" : "list")}
+                >
+                  <Users className="h-3 w-3" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{viewMode === "list" ? "Group by conversation" : "Show as list"}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+
+        {/* Select Mode Toggle */}
+        <TooltipProvider delayDuration={300}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={selectMode ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 text-xs px-2"
+                onClick={toggleSelectMode}
+              >
+                <CheckSquare className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{selectMode ? "Exit select mode" : "Select multiple"}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+
+        {/* Folders Toggle */}
+        <TooltipProvider delayDuration={300}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={showFolderPanel ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 text-xs px-2"
+                onClick={() => setShowFolderPanel(!showFolderPanel)}
+              >
+                <FolderOpen className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Manage folders</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
+
+      {/* Bulk Actions Bar - Shows when items are selected */}
+      {selectMode && selectedIds.size > 0 && (
+        <div className="p-2 border-b bg-blue-500/10 flex items-center gap-2 shrink-0 flex-wrap">
+          <span className="text-xs font-medium text-blue-600">
+            {selectedIds.size} selected
+          </span>
+          <div className="flex items-center gap-1 ml-auto">
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs px-2"
+                    onClick={() => handleBulkAction("markRead")}
+                    disabled={bulkActionLoading}
+                  >
+                    <MailOpen className="h-3 w-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Mark as read</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs px-2"
+                    onClick={() => handleBulkAction("markUnread")}
+                    disabled={bulkActionLoading}
+                  >
+                    <Mail className="h-3 w-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Mark as unread</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs px-2"
+                    onClick={() => handleBulkAction("star")}
+                    disabled={bulkActionLoading}
+                  >
+                    <Star className="h-3 w-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Star selected</TooltipContent>
+              </Tooltip>
+
+              {/* Move to Folder Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs px-2"
+                    disabled={bulkActionLoading || movingEmails}
+                  >
+                    <Move className="h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {folders.filter(f => f.displayName.toLowerCase() !== "inbox").map(folder => (
+                    <DropdownMenuItem
+                      key={folder.id}
+                      onClick={() => moveEmailsToFolder(folder.id)}
+                    >
+                      <Folder className="h-4 w-4 mr-2" />
+                      {folder.displayName}
+                    </DropdownMenuItem>
+                  ))}
+                  {customFolders.length === 0 && (
+                    <DropdownMenuItem disabled>
+                      No folders available
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs px-2 text-destructive hover:text-destructive"
+                    onClick={() => handleBulkAction("delete")}
+                    disabled={bulkActionLoading}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Delete selected</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs px-2"
+              onClick={clearSelection}
+            >
+              <X className="h-3 w-3" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Select All checkbox when in select mode */}
+      {selectMode && (
+        <div className="px-3 py-2 border-b flex items-center gap-2 bg-muted/30 shrink-0">
+          <button onClick={selectAllEmails} className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
+            {selectedIds.size === filteredEmails.length && filteredEmails.length > 0 ? (
+              <CheckSquare className="h-4 w-4 text-primary" />
+            ) : (
+              <Square className="h-4 w-4" />
+            )}
+            Select all ({filteredEmails.length})
+          </button>
+        </div>
+      )}
+
+      {/* Folder Panel */}
+      {showFolderPanel && (
+        <div className="border-b bg-muted/20 shrink-0">
+          <div className="p-2 flex items-center justify-between">
+            <span className="text-xs font-medium">
+              {selectedIds.size > 0 ? `Move ${selectedIds.size} email(s) to:` : "Folders"}
+            </span>
+            <Dialog open={createFolderOpen} onOpenChange={setCreateFolderOpen}>
+              <DialogTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
+                  <FolderPlus className="h-3 w-3" />
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>Create New Folder</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <Input
+                    placeholder="Folder name"
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && createFolder()}
+                  />
+                  <div className="flex justify-end gap-2">
+                    <Button variant="ghost" onClick={() => setCreateFolderOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button onClick={createFolder} disabled={!newFolderName.trim()}>
+                      Create
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
+          <ScrollArea className="max-h-48">
+            <div className="px-2 pb-2 space-y-1">
+              {/* Back to Inbox option when viewing a folder */}
+              {selectedFolderId && (
+                <div
+                  className="flex items-center gap-2 rounded px-2 py-1.5 text-xs cursor-pointer hover:bg-muted/50 text-primary font-medium"
+                  onClick={() => setSelectedFolderId(null)}
+                >
+                  <ArrowLeft className="h-3 w-3" />
+                  Back to Inbox
+                </div>
+              )}
+
+              {customFolders.map(folder => (
+                <div
+                  key={folder.id}
+                  className={`flex items-center justify-between group rounded px-2 py-1.5 text-xs transition-colors cursor-pointer ${
+                    selectedFolderId === folder.id
+                      ? "bg-primary/20 text-primary"
+                      : selectedIds.size > 0
+                        ? "hover:bg-green-500/20"
+                        : "hover:bg-muted/50"
+                  }`}
+                  onClick={() => {
+                    if (selectedIds.size > 0) {
+                      // Move mode - move selected emails to this folder
+                      moveEmailsToFolder(folder.id)
+                    } else {
+                      // View mode - show folder contents
+                      setSelectedFolderId(folder.id)
+                      setSelectedId(null)
+                    }
+                  }}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Folder className={`h-3 w-3 ${selectedFolderId === folder.id ? "text-primary" : selectedIds.size > 0 ? "text-green-600" : "text-muted-foreground"}`} />
+                    {folder.displayName}
+                    {folder.totalItemCount > 0 && (
+                      <Badge variant="secondary" className="text-[10px] px-1 py-0">
+                        {folder.totalItemCount}
+                      </Badge>
+                    )}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {selectedIds.size > 0 && (
+                      <span className="text-[10px] text-green-600 font-medium">+ Add</span>
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100"
+                        >
+                          <MoreHorizontal className="h-3 w-3" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedFolderId(folder.id)
+                            setSelectedId(null)
+                          }}
+                        >
+                          <FolderOpen className="h-4 w-4 mr-2" />
+                          View folder
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="text-destructive"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            deleteFolder(folder.id)
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete folder
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </div>
+              ))}
+              {customFolders.length === 0 && (
+                <p className="text-xs text-muted-foreground text-center py-2">
+                  No custom folders yet. Create one to organize emails.
+                </p>
+              )}
+            </div>
+          </ScrollArea>
+          {selectedIds.size > 0 && customFolders.length > 0 && (
+            <div className="px-2 pb-2 bg-green-500/10 rounded-b">
+              <p className="text-[10px] text-green-700 text-center py-1 font-medium">
+                Click a folder to add {selectedIds.size} selected email(s)
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Filter Badges - Only show for inbox */}
       {activeTab === "inbox" && (
@@ -1650,7 +2401,42 @@ export function SupportEmail() {
       <div className="flex-1 overflow-auto">
         {currentLoading ? (
           Array.from({ length: 5 }).map((_, i) => <EmailSkeleton key={i} />)
+        ) : viewMode === "conversation" && activeTab === "inbox" ? (
+          // Conversation/Thread View
+          conversationGroups.length > 0 ? (
+            conversationGroups.map((conversation) => (
+              <ConversationListItem
+                key={conversation.conversationId}
+                conversation={conversation}
+                isSelected={selectedId === conversation.latestEmail.id}
+                isChecked={conversation.emails.some(e => selectedIds.has(e.id))}
+                onClick={() => handleSelectEmail(conversation.latestEmail.id)}
+                onToggleCheck={(e) => {
+                  e.stopPropagation()
+                  // Toggle all emails in conversation
+                  const allInConversation = conversation.emails.map(e => e.id)
+                  const anySelected = allInConversation.some(id => selectedIds.has(id))
+                  const newSelected = new Set(selectedIds)
+                  if (anySelected) {
+                    allInConversation.forEach(id => newSelected.delete(id))
+                  } else {
+                    allInConversation.forEach(id => newSelected.add(id))
+                  }
+                  setSelectedIds(newSelected)
+                }}
+                showCheckbox={selectMode}
+              />
+            ))
+          ) : (
+            <div className="flex flex-col items-center justify-center py-10 text-center px-4">
+              <Users className="h-10 w-10 text-muted-foreground mb-4" />
+              <p className="text-sm text-muted-foreground">
+                No conversations found
+              </p>
+            </div>
+          )
         ) : filteredEmails.length > 0 ? (
+          // Regular List View with Date Groups
           Array.from(groupedEmails.entries()).map(([group, groupEmails]) => (
             <div key={group}>
               <div className="px-3 py-2 text-xs font-medium text-muted-foreground bg-muted/50 sticky top-0">
@@ -1661,6 +2447,7 @@ export function SupportEmail() {
                   key={email.id}
                   email={email}
                   isSelected={selectedId === email.id}
+                  isChecked={selectedIds.has(email.id)}
                   onClick={() => handleSelectEmail(email.id)}
                   onToggleStar={(e) => {
                     e.stopPropagation()
@@ -1669,7 +2456,12 @@ export function SupportEmail() {
                       email.flag?.flagStatus !== "flagged"
                     )
                   }}
+                  onToggleCheck={(e) => {
+                    e.stopPropagation()
+                    toggleEmailSelection(email.id)
+                  }}
                   isSentTab={activeTab === "sent"}
+                  showCheckbox={selectMode}
                 />
               ))}
             </div>

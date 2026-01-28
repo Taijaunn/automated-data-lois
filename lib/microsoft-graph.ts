@@ -467,3 +467,420 @@ export async function getRecentContacts(): Promise<string[]> {
     return [];
   }
 }
+
+// ===== FOLDER MANAGEMENT =====
+
+export interface MailFolder {
+  id: string;
+  displayName: string;
+  parentFolderId?: string;
+  childFolderCount: number;
+  totalItemCount: number;
+  unreadItemCount: number;
+  isSystemFolder?: boolean;
+}
+
+// Get all mail folders
+export async function getMailFolders(): Promise<MailFolder[]> {
+  const client = getGraphClient();
+
+  try {
+    const response = await client
+      .api(`/users/${MAILBOX}/mailFolders`)
+      .top(50)
+      .select("id,displayName,parentFolderId,childFolderCount,totalItemCount,unreadItemCount")
+      .get();
+
+    const systemFolders = ["inbox", "drafts", "sentitems", "deleteditems", "junkemail", "outbox", "archive"];
+
+    return response.value.map((folder: any) => ({
+      id: folder.id,
+      displayName: folder.displayName,
+      parentFolderId: folder.parentFolderId,
+      childFolderCount: folder.childFolderCount || 0,
+      totalItemCount: folder.totalItemCount || 0,
+      unreadItemCount: folder.unreadItemCount || 0,
+      isSystemFolder: systemFolders.includes(folder.displayName.toLowerCase().replace(/\s/g, "")),
+    }));
+  } catch (error) {
+    console.error("Error fetching mail folders:", error);
+    return [];
+  }
+}
+
+// Create a new mail folder
+export async function createMailFolder(displayName: string, parentFolderId?: string): Promise<MailFolder | null> {
+  const client = getGraphClient();
+
+  try {
+    const endpoint = parentFolderId
+      ? `/users/${MAILBOX}/mailFolders/${parentFolderId}/childFolders`
+      : `/users/${MAILBOX}/mailFolders`;
+
+    const response = await client
+      .api(endpoint)
+      .post({ displayName });
+
+    return {
+      id: response.id,
+      displayName: response.displayName,
+      parentFolderId: response.parentFolderId,
+      childFolderCount: response.childFolderCount || 0,
+      totalItemCount: response.totalItemCount || 0,
+      unreadItemCount: response.unreadItemCount || 0,
+      isSystemFolder: false,
+    };
+  } catch (error) {
+    console.error("Error creating mail folder:", error);
+    return null;
+  }
+}
+
+// Rename a mail folder
+export async function renameMailFolder(folderId: string, newDisplayName: string): Promise<boolean> {
+  const client = getGraphClient();
+
+  try {
+    await client
+      .api(`/users/${MAILBOX}/mailFolders/${folderId}`)
+      .patch({ displayName: newDisplayName });
+    return true;
+  } catch (error) {
+    console.error("Error renaming mail folder:", error);
+    return false;
+  }
+}
+
+// Delete a mail folder
+export async function deleteMailFolder(folderId: string): Promise<boolean> {
+  const client = getGraphClient();
+
+  try {
+    await client
+      .api(`/users/${MAILBOX}/mailFolders/${folderId}`)
+      .delete();
+    return true;
+  } catch (error) {
+    console.error("Error deleting mail folder:", error);
+    return false;
+  }
+}
+
+// Move emails to a folder
+export async function moveEmailsToFolder(messageIds: string[], destinationFolderId: string): Promise<{ success: string[]; failed: string[] }> {
+  const client = getGraphClient();
+  const success: string[] = [];
+  const failed: string[] = [];
+
+  for (const messageId of messageIds) {
+    try {
+      await client
+        .api(`/users/${MAILBOX}/messages/${messageId}/move`)
+        .post({ destinationId: destinationFolderId });
+      success.push(messageId);
+    } catch (error) {
+      console.error(`Error moving message ${messageId}:`, error);
+      failed.push(messageId);
+    }
+  }
+
+  return { success, failed };
+}
+
+// Get emails from a specific folder
+export async function getFolderEmails(folderId: string, limit: number = 50): Promise<EmailListResponse> {
+  const client = getGraphClient();
+
+  const response = await client
+    .api(`/users/${MAILBOX}/mailFolders/${folderId}/messages`)
+    .top(limit)
+    .select("id,subject,conversationId,from,sender,receivedDateTime,bodyPreview,isRead,hasAttachments,importance,flag")
+    .orderby("receivedDateTime desc")
+    .get();
+
+  // Get sent items to find replies
+  const repliesMap = await getSentReplies(client);
+
+  const emails: EmailMessage[] = response.value.map((msg: any) => {
+    const sentItems = msg.conversationId ? repliesMap.get(msg.conversationId) : undefined;
+    const reply = findReplyForEmail(sentItems, msg.receivedDateTime);
+
+    let email = cleanEmailAddress(msg.sender?.emailAddress?.address) ||
+                cleanEmailAddress(msg.from?.emailAddress?.address);
+
+    if (!email) {
+      const name = msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "";
+      if (name.includes("@")) {
+        email = name;
+      }
+    }
+
+    return {
+      id: msg.id,
+      subject: msg.subject || "(No Subject)",
+      conversationId: msg.conversationId || "",
+      from: {
+        name: msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "Unknown",
+        email: email,
+      },
+      receivedDateTime: msg.receivedDateTime,
+      bodyPreview: msg.bodyPreview || "",
+      isRead: msg.isRead,
+      hasAttachments: msg.hasAttachments,
+      importance: msg.importance,
+      flag: msg.flag,
+      reply,
+    };
+  });
+
+  // Get unread count for this folder
+  const folderInfo = await client
+    .api(`/users/${MAILBOX}/mailFolders/${folderId}`)
+    .select("unreadItemCount")
+    .get();
+
+  return {
+    emails,
+    unreadCount: folderInfo.unreadItemCount || 0,
+  };
+}
+
+// ===== BULK OPERATIONS =====
+
+// Bulk mark emails as read/unread
+export async function bulkMarkAsRead(messageIds: string[], isRead: boolean): Promise<{ success: string[]; failed: string[] }> {
+  const client = getGraphClient();
+  const success: string[] = [];
+  const failed: string[] = [];
+
+  for (const messageId of messageIds) {
+    try {
+      await client
+        .api(`/users/${MAILBOX}/messages/${messageId}`)
+        .patch({ isRead });
+      success.push(messageId);
+    } catch (error) {
+      console.error(`Error updating message ${messageId}:`, error);
+      failed.push(messageId);
+    }
+  }
+
+  return { success, failed };
+}
+
+// Bulk delete emails (move to deleted items)
+export async function bulkDeleteEmails(messageIds: string[]): Promise<{ success: string[]; failed: string[] }> {
+  const client = getGraphClient();
+  const success: string[] = [];
+  const failed: string[] = [];
+
+  // Get the deleted items folder ID
+  let deletedItemsFolderId: string | null = null;
+  try {
+    const deletedFolder = await client
+      .api(`/users/${MAILBOX}/mailFolders/deleteditems`)
+      .select("id")
+      .get();
+    deletedItemsFolderId = deletedFolder.id;
+  } catch (error) {
+    console.error("Error getting deleted items folder:", error);
+    return { success: [], failed: messageIds };
+  }
+
+  for (const messageId of messageIds) {
+    try {
+      await client
+        .api(`/users/${MAILBOX}/messages/${messageId}/move`)
+        .post({ destinationId: deletedItemsFolderId });
+      success.push(messageId);
+    } catch (error) {
+      console.error(`Error deleting message ${messageId}:`, error);
+      failed.push(messageId);
+    }
+  }
+
+  return { success, failed };
+}
+
+// Bulk toggle star/flag
+export async function bulkToggleFlag(messageIds: string[], flagged: boolean): Promise<{ success: string[]; failed: string[] }> {
+  const client = getGraphClient();
+  const success: string[] = [];
+  const failed: string[] = [];
+
+  for (const messageId of messageIds) {
+    try {
+      await client
+        .api(`/users/${MAILBOX}/messages/${messageId}`)
+        .patch({
+          flag: {
+            flagStatus: flagged ? "flagged" : "notFlagged",
+          },
+        });
+      success.push(messageId);
+    } catch (error) {
+      console.error(`Error flagging message ${messageId}:`, error);
+      failed.push(messageId);
+    }
+  }
+
+  return { success, failed };
+}
+
+// ===== EXTENDED DATE RANGE =====
+
+// Get emails with date range filter (for 30 days support)
+export async function getEmailsWithDateRange(
+  limit: number = 100,
+  daysBack: number = 30
+): Promise<EmailListResponse> {
+  const client = getGraphClient();
+
+  // Calculate the date filter
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - daysBack);
+  const filterDate = cutoffDate.toISOString();
+
+  const response = await client
+    .api(`/users/${MAILBOX}/mailFolders/inbox/messages`)
+    .top(limit)
+    .filter(`receivedDateTime ge ${filterDate}`)
+    .select("id,subject,conversationId,from,sender,receivedDateTime,bodyPreview,isRead,hasAttachments,importance,flag")
+    .orderby("receivedDateTime desc")
+    .get();
+
+  // Get sent items to find replies
+  const repliesMap = await getSentReplies(client);
+
+  const emails: EmailMessage[] = response.value.map((msg: any) => {
+    const sentItems = msg.conversationId ? repliesMap.get(msg.conversationId) : undefined;
+    const reply = findReplyForEmail(sentItems, msg.receivedDateTime);
+
+    let email = cleanEmailAddress(msg.sender?.emailAddress?.address) ||
+                cleanEmailAddress(msg.from?.emailAddress?.address);
+
+    if (!email) {
+      const name = msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "";
+      if (name.includes("@")) {
+        email = name;
+      }
+    }
+
+    return {
+      id: msg.id,
+      subject: msg.subject || "(No Subject)",
+      conversationId: msg.conversationId || "",
+      from: {
+        name: msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "Unknown",
+        email: email,
+      },
+      receivedDateTime: msg.receivedDateTime,
+      bodyPreview: msg.bodyPreview || "",
+      isRead: msg.isRead,
+      hasAttachments: msg.hasAttachments,
+      importance: msg.importance,
+      flag: msg.flag,
+      reply,
+    };
+  });
+
+  // Get unread count
+  const unreadResponse = await client
+    .api(`/users/${MAILBOX}/mailFolders/inbox`)
+    .select("unreadItemCount")
+    .get();
+
+  return {
+    emails,
+    unreadCount: unreadResponse.unreadItemCount || 0,
+  };
+}
+
+// ===== EMAIL THREADING =====
+
+// Get conversation thread (all emails in a conversation)
+export async function getConversationThread(conversationId: string): Promise<EmailMessage[]> {
+  const client = getGraphClient();
+
+  try {
+    // Search for all messages with this conversation ID across inbox and sent items
+    const inboxResponse = await client
+      .api(`/users/${MAILBOX}/mailFolders/inbox/messages`)
+      .filter(`conversationId eq '${conversationId}'`)
+      .select("id,subject,conversationId,from,sender,receivedDateTime,bodyPreview,body,isRead,hasAttachments,importance,flag")
+      .orderby("receivedDateTime asc")
+      .get();
+
+    const sentResponse = await client
+      .api(`/users/${MAILBOX}/mailFolders/sentitems/messages`)
+      .filter(`conversationId eq '${conversationId}'`)
+      .select("id,subject,conversationId,toRecipients,sentDateTime,bodyPreview,body,hasAttachments,importance,flag")
+      .orderby("sentDateTime asc")
+      .get();
+
+    const allMessages: EmailMessage[] = [];
+
+    // Process inbox messages
+    for (const msg of inboxResponse.value) {
+      let email = cleanEmailAddress(msg.sender?.emailAddress?.address) ||
+                  cleanEmailAddress(msg.from?.emailAddress?.address);
+
+      if (!email) {
+        const name = msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "";
+        if (name.includes("@")) {
+          email = name;
+        }
+      }
+
+      allMessages.push({
+        id: msg.id,
+        subject: msg.subject || "(No Subject)",
+        conversationId: msg.conversationId || "",
+        from: {
+          name: msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "Unknown",
+          email: email,
+        },
+        receivedDateTime: msg.receivedDateTime,
+        bodyPreview: msg.bodyPreview || "",
+        body: msg.body?.content || "",
+        isRead: msg.isRead,
+        hasAttachments: msg.hasAttachments,
+        importance: msg.importance,
+        flag: msg.flag,
+      });
+    }
+
+    // Process sent messages (mark them as "from us")
+    for (const msg of sentResponse.value) {
+      const toRecipients = msg.toRecipients || [];
+      const firstRecipient = toRecipients[0]?.emailAddress;
+
+      allMessages.push({
+        id: msg.id,
+        subject: msg.subject || "(No Subject)",
+        conversationId: msg.conversationId || "",
+        from: {
+          name: "You",
+          email: MAILBOX,
+        },
+        receivedDateTime: msg.sentDateTime,
+        bodyPreview: msg.bodyPreview || "",
+        body: msg.body?.content || "",
+        isRead: true,
+        hasAttachments: msg.hasAttachments,
+        importance: msg.importance,
+        flag: msg.flag,
+      });
+    }
+
+    // Sort by date
+    allMessages.sort((a, b) =>
+      new Date(a.receivedDateTime).getTime() - new Date(b.receivedDateTime).getTime()
+    );
+
+    return allMessages;
+  } catch (error) {
+    console.error("Error fetching conversation thread:", error);
+    return [];
+  }
+}
