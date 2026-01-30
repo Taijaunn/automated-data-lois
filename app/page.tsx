@@ -8,6 +8,7 @@ import { WebinarStats } from "@/components/dashboard/webinar-stats"
 import { LiveFeed } from "@/components/dashboard/live-feed"
 import { SupportEmail } from "@/components/dashboard/support-email"
 import { ChallengeAssets } from "@/components/dashboard/challenge-assets"
+import { DMSetterStats } from "@/components/dashboard/dm-setter-stats"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Moon, Sun } from "lucide-react"
@@ -52,6 +53,8 @@ export default function Dashboard() {
         return <ChallengeAssets />
       case "email":
         return <SupportEmail />
+      case "dm-setter-stats":
+        return <DMSetterStats />
       default:
         return <ChallengeStats />
     }
@@ -69,6 +72,8 @@ export default function Dashboard() {
         return "Challenge Assets"
       case "email":
         return "Support Email"
+      case "dm-setter-stats":
+        return "DM Setter Stats"
       default:
         return "Dashboard"
     }

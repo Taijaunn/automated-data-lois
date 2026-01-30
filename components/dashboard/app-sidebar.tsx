@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import {
   BarChart3,
   Inbox,
@@ -7,6 +8,9 @@ import {
   Video,
   FolderOpen,
   TrendingUp,
+  ChevronDown,
+  ChevronRight,
+  MessageSquare,
 } from "lucide-react"
 
 import {
@@ -19,9 +23,18 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
+  SidebarMenuSubButton,
   useSidebar,
 } from "@/components/ui/sidebar"
 import type { LucideIcon } from "lucide-react"
+
+interface NavSubItem {
+  title: string
+  id: string
+  icon?: LucideIcon
+}
 
 interface NavItem {
   title: string
@@ -29,6 +42,7 @@ interface NavItem {
   id: string
   disabled?: boolean
   badge?: string
+  children?: NavSubItem[]
 }
 
 const navItems: NavItem[] = [
@@ -61,8 +75,13 @@ const navItems: NavItem[] = [
     title: "Sales Team",
     icon: TrendingUp,
     id: "sales",
-    disabled: true,
-    badge: "(Soon)",
+    children: [
+      {
+        title: "DM Setter Stats",
+        id: "dm-setter-stats",
+        icon: MessageSquare,
+      },
+    ],
   },
 ]
 
@@ -73,6 +92,9 @@ interface AppSidebarProps {
 
 export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
   const { setOpenMobile, setOpen, isMobile } = useSidebar()
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(
+    new Set(["sales"])
+  )
 
   const handleNavClick = (itemId: string) => {
     onViewChange(itemId)
@@ -84,6 +106,22 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
     if (itemId === "email" && !isMobile) {
       setOpen(false)
     }
+  }
+
+  const toggleSection = (sectionId: string) => {
+    setExpandedSections((prev) => {
+      const next = new Set(prev)
+      if (next.has(sectionId)) {
+        next.delete(sectionId)
+      } else {
+        next.add(sectionId)
+      }
+      return next
+    })
+  }
+
+  const isChildActive = (item: NavItem): boolean => {
+    return item.children?.some((child) => child.id === activeView) ?? false
   }
 
   return (
@@ -99,18 +137,64 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
             <SidebarMenu>
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.id}>
-                  <SidebarMenuButton
-                    onClick={() => !item.disabled && handleNavClick(item.id)}
-                    isActive={activeView === item.id}
-                    className={item.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}
-                    disabled={item.disabled}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    <span>{item.title}</span>
-                    {item.badge && (
-                      <span className="ml-auto text-xs text-muted-foreground">{item.badge}</span>
-                    )}
-                  </SidebarMenuButton>
+                  {item.children ? (
+                    // Parent with children - collapsible
+                    <>
+                      <SidebarMenuButton
+                        onClick={() => toggleSection(item.id)}
+                        isActive={isChildActive(item)}
+                        className="cursor-pointer"
+                      >
+                        <item.icon className="h-4 w-4" />
+                        <span>{item.title}</span>
+                        {expandedSections.has(item.id) ? (
+                          <ChevronDown className="ml-auto h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="ml-auto h-4 w-4" />
+                        )}
+                      </SidebarMenuButton>
+                      {expandedSections.has(item.id) && (
+                        <SidebarMenuSub>
+                          {item.children.map((child) => (
+                            <SidebarMenuSubItem key={child.id}>
+                              <SidebarMenuSubButton
+                                onClick={() => handleNavClick(child.id)}
+                                isActive={activeView === child.id}
+                                className="cursor-pointer"
+                              >
+                                {child.icon && (
+                                  <child.icon className="h-3 w-3 mr-1" />
+                                )}
+                                <span>{child.title}</span>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          ))}
+                        </SidebarMenuSub>
+                      )}
+                    </>
+                  ) : (
+                    // Regular nav item
+                    <SidebarMenuButton
+                      onClick={() =>
+                        !item.disabled && handleNavClick(item.id)
+                      }
+                      isActive={activeView === item.id}
+                      className={
+                        item.disabled
+                          ? "cursor-not-allowed opacity-50"
+                          : "cursor-pointer"
+                      }
+                      disabled={item.disabled}
+                    >
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                      {item.badge && (
+                        <span className="ml-auto text-xs text-muted-foreground">
+                          {item.badge}
+                        </span>
+                      )}
+                    </SidebarMenuButton>
+                  )}
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
