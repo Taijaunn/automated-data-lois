@@ -11,14 +11,27 @@ import { ChallengeAssets } from "@/components/dashboard/challenge-assets"
 import { DMSetterStats } from "@/components/dashboard/dm-setter-stats"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
-import { Moon, Sun } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Moon, Sun, Lock } from "lucide-react"
+
+const CORRECT_PASSWORD = "5million"
+const AUTH_KEY = "dashboard_authenticated"
 
 export default function Dashboard() {
   const [activeView, setActiveView] = useState("challenge")
   const [isDark, setIsDark] = useState(false)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [password, setPassword] = useState("")
+  const [error, setError] = useState("")
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    // Check for saved preference only - default to light mode
+    // Check if already authenticated
+    const authenticated = localStorage.getItem(AUTH_KEY) === "true"
+    setIsAuthenticated(authenticated)
+    setIsLoading(false)
+
+    // Check for saved theme preference only - default to light mode
     const saved = localStorage.getItem("theme")
     const shouldBeDark = saved === "dark"
     setIsDark(shouldBeDark)
@@ -28,6 +41,55 @@ export default function Dashboard() {
       document.documentElement.classList.remove("dark")
     }
   }, [])
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (password === CORRECT_PASSWORD) {
+      localStorage.setItem(AUTH_KEY, "true")
+      setIsAuthenticated(true)
+      setError("")
+    } else {
+      setError("Incorrect password")
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="w-full max-w-sm p-6 space-y-6">
+          <div className="flex flex-col items-center space-y-2">
+            <div className="p-3 rounded-full bg-muted">
+              <Lock className="h-6 w-6 text-muted-foreground" />
+            </div>
+            <h1 className="text-2xl font-semibold">Automated Data</h1>
+            <p className="text-sm text-muted-foreground">Enter password to continue</p>
+          </div>
+          <form onSubmit={handleLogin} className="space-y-4">
+            <Input
+              type="password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full"
+              autoFocus
+            />
+            {error && <p className="text-sm text-red-500">{error}</p>}
+            <Button type="submit" className="w-full">
+              Enter
+            </Button>
+          </form>
+        </div>
+      </div>
+    )
+  }
 
   const toggleTheme = () => {
     const newIsDark = !isDark
