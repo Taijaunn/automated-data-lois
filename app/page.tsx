@@ -9,6 +9,9 @@ import { LiveFeed } from "@/components/dashboard/live-feed"
 import { SupportEmail } from "@/components/dashboard/support-email"
 import { ChallengeAssets } from "@/components/dashboard/challenge-assets"
 import { DMSetterStats } from "@/components/dashboard/dm-setter-stats"
+import { ChallengeLeaderboard } from "@/components/dashboard/challenge-leaderboard"
+import { CloserStats } from "@/components/dashboard/closer-stats"
+import { CloserResources } from "@/components/dashboard/closer-resources"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -117,6 +120,12 @@ export default function Dashboard() {
         return <SupportEmail />
       case "dm-setter-stats":
         return <DMSetterStats />
+      case "challenge-leaderboard":
+        return <ChallengeLeaderboard />
+      case "closer-stats":
+        return <CloserStats />
+      case "closer-resources":
+        return <CloserResources />
       default:
         return <ChallengeStats />
     }
@@ -136,6 +145,12 @@ export default function Dashboard() {
         return "Support Email"
       case "dm-setter-stats":
         return "DM Setter Stats"
+      case "challenge-leaderboard":
+        return "Challenge Leaderboard"
+      case "closer-stats":
+        return "Closer Stats"
+      case "closer-resources":
+        return "Closer Resources"
       default:
         return "Dashboard"
     }

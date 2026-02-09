@@ -90,6 +90,11 @@ interface EmailAttachment {
   size: number
 }
 
+interface EmailRecipient {
+  name: string
+  email: string
+}
+
 interface EmailMessage {
   id: string
   subject: string
@@ -98,6 +103,8 @@ interface EmailMessage {
     name: string
     email: string
   }
+  toRecipients?: EmailRecipient[]
+  ccRecipients?: EmailRecipient[]
   receivedDateTime: string
   bodyPreview: string
   body?: string
@@ -877,23 +884,29 @@ function EmailDetailView({
   onMarkRead,
   onToggleStar,
   onReply,
+  onMoveToInbox,
   mutate,
   signature,
   isMobile = false,
   onBack,
+  currentFolderId,
 }: {
   email: EmailMessage | null
   onMarkRead: (id: string, isRead: boolean) => void
   onToggleStar: (id: string, flagged: boolean) => void
   onReply: () => void
+  onMoveToInbox?: (id: string) => Promise<void>
   mutate: () => void
   signature: string
   isMobile?: boolean
   onBack?: () => void
+  currentFolderId?: string | null
 }) {
   const [body, setBody] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<EmailAttachment[]>([])
   const [replyInfo, setReplyInfo] = useState<ReplyInfo | null>(null)
+  const [toRecipients, setToRecipients] = useState<EmailRecipient[]>([])
+  const [ccRecipients, setCcRecipients] = useState<EmailRecipient[]>([])
   const [loadingBody, setLoadingBody] = useState(false)
   const [replyMode, setReplyMode] = useState(false)
   const [replyText, setReplyText] = useState("")
@@ -906,12 +919,15 @@ function EmailDetailView({
   const [sent, setSent] = useState(false)
   const [showOurReply, setShowOurReply] = useState(false)
   const [downloadingAttachment, setDownloadingAttachment] = useState<string | null>(null)
+  const [movingToInbox, setMovingToInbox] = useState(false)
 
   useEffect(() => {
     if (email) {
       setBody(null)
       setAttachments([])
       setReplyInfo(email.reply || null)
+      setToRecipients([])
+      setCcRecipients([])
       setLoadingBody(true)
       setReplyMode(false)
       setReplyText("")
@@ -930,6 +946,12 @@ function EmailDetailView({
             }
             if (data.data.attachments) {
               setAttachments(data.data.attachments)
+            }
+            if (data.data.toRecipients) {
+              setToRecipients(data.data.toRecipients)
+            }
+            if (data.data.ccRecipients) {
+              setCcRecipients(data.data.ccRecipients)
             }
           }
         })
@@ -1152,6 +1174,30 @@ function EmailDetailView({
               <Forward className={isMobile ? "h-4 w-4" : "h-3 w-3 mr-1"} />
               {!isMobile && " Forward"}
             </Button>
+            {currentFolderId && onMoveToInbox && (
+              <Button
+                variant="ghost"
+                size={isMobile ? "icon" : "sm"}
+                onClick={async () => {
+                  if (!email) return
+                  setMovingToInbox(true)
+                  try {
+                    await onMoveToInbox(email.id)
+                  } finally {
+                    setMovingToInbox(false)
+                  }
+                }}
+                disabled={movingToInbox}
+                className={isMobile ? "h-8 w-8" : "h-8 text-xs"}
+              >
+                {movingToInbox ? (
+                  <Loader2 className={isMobile ? "h-4 w-4 animate-spin" : "h-3 w-3 mr-1 animate-spin"} />
+                ) : (
+                  <Inbox className={isMobile ? "h-4 w-4" : "h-3 w-3 mr-1"} />
+                )}
+                {!isMobile && (movingToInbox ? " Moving..." : " Move to Inbox")}
+              </Button>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-3 text-sm">
@@ -1168,6 +1214,56 @@ function EmailDetailView({
             {formatDateTime(email.receivedDateTime)}
           </div>
         </div>
+        {/* Recipient Info - Show To/CC status */}
+        {(toRecipients.length > 0 || ccRecipients.length > 0) && (
+          <div className="text-xs space-y-1 pt-1 border-t border-dashed">
+            {toRecipients.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground font-medium w-8">To:</span>
+                <div className="flex flex-wrap gap-1">
+                  {toRecipients.map((r, i) => (
+                    <Badge
+                      key={i}
+                      variant="outline"
+                      className={`text-[10px] ${
+                        r.email.toLowerCase().includes("challenge@")
+                          ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
+                          : r.email.toLowerCase().includes("sales@")
+                            ? "bg-purple-500/10 text-purple-600 border-purple-500/30"
+                            : ""
+                      }`}
+                    >
+                      {r.email || r.name}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {ccRecipients.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground font-medium w-8">CC:</span>
+                <div className="flex flex-wrap gap-1">
+                  {ccRecipients.map((r, i) => (
+                    <Badge
+                      key={i}
+                      variant="outline"
+                      className={`text-[10px] ${
+                        r.email.toLowerCase().includes("challenge@")
+                          ? "bg-orange-500/10 text-orange-600 border-orange-500/30"
+                          : r.email.toLowerCase().includes("sales@")
+                            ? "bg-purple-500/10 text-purple-600 border-purple-500/30"
+                            : ""
+                      }`}
+                    >
+                      {r.email || r.name}
+                      {r.email.toLowerCase().includes("challenge@") && " (You were CC'd)"}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {hasReply && (
           <Badge variant="outline" className="bg-green-500/10 text-green-600 border-green-500/30">
             <CheckCircle className="h-3 w-3 mr-1" />
@@ -1802,6 +1898,42 @@ export function SupportEmail() {
     } catch (err) {
       console.error("Error toggling flag:", err)
       mutate()
+    }
+  }
+
+  const handleMoveToInbox = async (id: string) => {
+    try {
+      // Get inbox folder ID
+      const foldersRes = await fetch("/api/support-email/folders")
+      const foldersData = await foldersRes.json()
+      if (!foldersData.success) throw new Error("Failed to fetch folders")
+
+      const inboxFolder = foldersData.data.find((f: MailFolder) =>
+        f.displayName.toLowerCase() === "inbox"
+      )
+      if (!inboxFolder) throw new Error("Inbox folder not found")
+
+      // Move email to inbox
+      const res = await fetch("/api/support-email/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "move",
+          messageIds: [id],
+          folderId: inboxFolder.id,
+        }),
+      })
+
+      const data = await res.json()
+      if (data.success) {
+        // Clear selection and refresh
+        setSelectedId(null)
+        setSelectedFolderId(null) // Go back to inbox view
+        mutate()
+        foldersMutate()
+      }
+    } catch (err) {
+      console.error("Error moving to inbox:", err)
     }
   }
 
@@ -2506,10 +2638,12 @@ export function SupportEmail() {
       onMarkRead={handleMarkRead}
       onToggleStar={handleToggleStar}
       onReply={() => {}}
+      onMoveToInbox={handleMoveToInbox}
       mutate={mutate}
       signature={signature}
       isMobile={isMobile}
       onBack={() => setSelectedId(null)}
+      currentFolderId={selectedFolderId}
     />
   )
 

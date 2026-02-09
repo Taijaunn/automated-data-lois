@@ -85,9 +85,11 @@ function parseSheetDate(dateStr: unknown): Date | null {
   // If it's already a number (Excel serial date), convert it
   if (typeof dateStr === "number") {
     // Excel/Google Sheets serial date: days since December 30, 1899
-    // Using UTC to avoid timezone issues
+    // Parse in local time to avoid timezone offset issues
     const msPerDay = 24 * 60 * 60 * 1000;
-    const excelEpochMs = Date.UTC(1899, 11, 30); // Dec 30, 1899 UTC
+    // Create epoch in local time
+    const excelEpoch = new Date(1899, 11, 30); // Dec 30, 1899 local time
+    const excelEpochMs = excelEpoch.getTime();
     date = new Date(excelEpochMs + dateStr * msPerDay);
     if (isNaN(date.getTime())) return null;
   } else if (typeof dateStr === "string") {

@@ -11,6 +11,9 @@ import {
   ChevronDown,
   ChevronRight,
   MessageSquare,
+  Trophy,
+  Target,
+  Link,
 } from "lucide-react"
 
 import {
@@ -80,6 +83,21 @@ const navItems: NavItem[] = [
         title: "DM Setter Stats",
         id: "dm-setter-stats",
         icon: MessageSquare,
+      },
+      {
+        title: "Challenge Leaderboard",
+        id: "challenge-leaderboard",
+        icon: Trophy,
+      },
+      {
+        title: "Closer Stats",
+        id: "closer-stats",
+        icon: Target,
+      },
+      {
+        title: "Closer Resources",
+        id: "closer-resources",
+        icon: Link,
       },
     ],
   },

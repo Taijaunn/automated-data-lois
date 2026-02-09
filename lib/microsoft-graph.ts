@@ -36,6 +36,11 @@ export interface EmailAttachment {
   contentBytes?: string;
 }
 
+export interface EmailRecipient {
+  name: string;
+  email: string;
+}
+
 export interface EmailMessage {
   id: string;
   subject: string;
@@ -44,6 +49,8 @@ export interface EmailMessage {
     name: string;
     email: string;
   };
+  toRecipients?: EmailRecipient[];
+  ccRecipients?: EmailRecipient[];
   receivedDateTime: string;
   bodyPreview: string;
   body?: string;
@@ -253,7 +260,7 @@ export async function getEmail(messageId: string): Promise<EmailMessage> {
 
   const msg = await client
     .api(`/users/${MAILBOX}/messages/${messageId}`)
-    .select("id,subject,conversationId,from,sender,receivedDateTime,bodyPreview,body,isRead,hasAttachments,importance,flag")
+    .select("id,subject,conversationId,from,sender,toRecipients,ccRecipients,receivedDateTime,bodyPreview,body,isRead,hasAttachments,importance,flag")
     .get();
 
   // Check if we have a reply for this conversation that was sent AFTER this email
@@ -282,6 +289,18 @@ export async function getEmail(messageId: string): Promise<EmailMessage> {
     }
   }
 
+  // Parse toRecipients
+  const toRecipients: EmailRecipient[] = (msg.toRecipients || []).map((r: any) => ({
+    name: r.emailAddress?.name || "",
+    email: cleanEmailAddress(r.emailAddress?.address) || r.emailAddress?.name || "",
+  }));
+
+  // Parse ccRecipients
+  const ccRecipients: EmailRecipient[] = (msg.ccRecipients || []).map((r: any) => ({
+    name: r.emailAddress?.name || "",
+    email: cleanEmailAddress(r.emailAddress?.address) || r.emailAddress?.name || "",
+  }));
+
   return {
     id: msg.id,
     subject: msg.subject || "(No Subject)",
@@ -290,6 +309,8 @@ export async function getEmail(messageId: string): Promise<EmailMessage> {
       name: msg.from?.emailAddress?.name || msg.sender?.emailAddress?.name || "Unknown",
       email: email,
     },
+    toRecipients,
+    ccRecipients,
     receivedDateTime: msg.receivedDateTime,
     bodyPreview: msg.bodyPreview || "",
     body: msg.body?.content || "",

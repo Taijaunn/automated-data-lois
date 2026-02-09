@@ -4,6 +4,16 @@ import { getChallengeStats } from "@/lib/google-sheets";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+// Server-side cache to prevent hammering Google Sheets API
+// with 1-second polling from multiple clients
+interface CacheEntry {
+  data: Awaited<ReturnType<typeof getChallengeStats>>;
+  timestamp: number;
+}
+
+let cache: CacheEntry | null = null;
+const CACHE_TTL_MS = 5000; // 5 second cache
+
 export async function GET() {
   try {
     // Check if environment variables are configured
@@ -22,7 +32,25 @@ export async function GET() {
       );
     }
 
+    const now = Date.now();
+
+    // Return cached data if still valid
+    if (cache && now - cache.timestamp < CACHE_TTL_MS) {
+      return NextResponse.json({
+        success: true,
+        data: cache.data,
+        error: null,
+      });
+    }
+
+    // Fetch fresh data
     const stats = await getChallengeStats();
+
+    // Update cache
+    cache = {
+      data: stats,
+      timestamp: now,
+    };
 
     return NextResponse.json({
       success: true,
