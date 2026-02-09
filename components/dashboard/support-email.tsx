@@ -1930,7 +1930,12 @@ export function SupportEmail() {
         setSelectedId(null)
         setSelectedFolderId(null) // Go back to inbox view
         mutate()
-        foldersMutate()
+        // Refresh folders
+        const foldersRefresh = await fetch("/api/support-email/folders")
+        const foldersRefreshData = await foldersRefresh.json()
+        if (foldersRefreshData.success && foldersRefreshData.data) {
+          setFolders(foldersRefreshData.data)
+        }
       }
     } catch (err) {
       console.error("Error moving to inbox:", err)
