@@ -23,7 +23,7 @@ import {
   Trophy,
   Target,
   Phone,
-  PhoneOff,
+  PhoneIncoming,
   CreditCard,
   Calendar,
   DollarSign,
@@ -32,14 +32,18 @@ import {
   Crown,
   Medal,
   Award,
+  PhoneForwarded,
+  BookOpen,
 } from "lucide-react"
 
 interface CloserStats {
   name: string
   bookedCalls: number
-  noShows: number
+  liveCalls: number
+  followUps: number
   paidInFulls: number
   paymentPlans: number
+  courseDownsells: number
   totalContractedRevenue: number
   totalCashCollected: number
 }
@@ -49,27 +53,33 @@ const PLACEHOLDER_CLOSERS: CloserStats[] = [
   {
     name: "Malachi",
     bookedCalls: 0,
-    noShows: 0,
+    liveCalls: 0,
+    followUps: 0,
     paidInFulls: 0,
     paymentPlans: 0,
+    courseDownsells: 0,
     totalContractedRevenue: 0,
     totalCashCollected: 0,
   },
   {
     name: "Fairoza",
     bookedCalls: 0,
-    noShows: 0,
+    liveCalls: 0,
+    followUps: 0,
     paidInFulls: 0,
     paymentPlans: 0,
+    courseDownsells: 0,
     totalContractedRevenue: 0,
     totalCashCollected: 0,
   },
   {
     name: "To Be Determined",
     bookedCalls: 0,
-    noShows: 0,
+    liveCalls: 0,
+    followUps: 0,
     paidInFulls: 0,
     paymentPlans: 0,
+    courseDownsells: 0,
     totalContractedRevenue: 0,
     totalCashCollected: 0,
   },
@@ -163,17 +173,21 @@ export function CloserStats() {
   const totals = closers.reduce(
     (acc, closer) => ({
       bookedCalls: acc.bookedCalls + closer.bookedCalls,
-      noShows: acc.noShows + closer.noShows,
+      liveCalls: acc.liveCalls + closer.liveCalls,
+      followUps: acc.followUps + closer.followUps,
       paidInFulls: acc.paidInFulls + closer.paidInFulls,
       paymentPlans: acc.paymentPlans + closer.paymentPlans,
+      courseDownsells: acc.courseDownsells + closer.courseDownsells,
       totalContractedRevenue: acc.totalContractedRevenue + closer.totalContractedRevenue,
       totalCashCollected: acc.totalCashCollected + closer.totalCashCollected,
     }),
     {
       bookedCalls: 0,
-      noShows: 0,
+      liveCalls: 0,
+      followUps: 0,
       paidInFulls: 0,
       paymentPlans: 0,
+      courseDownsells: 0,
       totalContractedRevenue: 0,
       totalCashCollected: 0,
     }
@@ -222,7 +236,7 @@ export function CloserStats() {
       {/* Team Totals */}
       <div>
         <h3 className="text-lg font-semibold mb-3">Team Totals</h3>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           <StatCard
             title="Booked Calls"
             value={totals.bookedCalls}
@@ -230,11 +244,16 @@ export function CloserStats() {
             icon={<Phone className="h-4 w-4" />}
           />
           <StatCard
-            title="No-Shows"
-            value={totals.noShows}
+            title="LIVE Calls"
+            value={totals.liveCalls}
             formatter={formatNumber}
-            icon={<PhoneOff className="h-4 w-4" />}
-            variant="negative"
+            icon={<PhoneIncoming className="h-4 w-4" />}
+          />
+          <StatCard
+            title="Follow Ups"
+            value={totals.followUps}
+            formatter={formatNumber}
+            icon={<PhoneForwarded className="h-4 w-4" />}
           />
           <StatCard
             title="Paid in Fulls"
@@ -314,9 +333,11 @@ export function CloserStats() {
               <TableRow>
                 <TableHead>Closer</TableHead>
                 <TableHead className="text-center">Booked Calls</TableHead>
-                <TableHead className="text-center">No-Shows</TableHead>
+                <TableHead className="text-center">LIVE Calls</TableHead>
+                <TableHead className="text-center">Follow Ups</TableHead>
                 <TableHead className="text-center">Paid in Fulls</TableHead>
                 <TableHead className="text-center">Payment Plans</TableHead>
+                <TableHead className="text-center">Course Downsells</TableHead>
                 <TableHead className="text-right">Contracted Revenue</TableHead>
                 <TableHead className="text-right">Cash Collected</TableHead>
               </TableRow>
@@ -326,9 +347,11 @@ export function CloserStats() {
                 <TableRow key={closer.name}>
                   <TableCell className="font-medium">{closer.name}</TableCell>
                   <TableCell className="text-center">{closer.bookedCalls}</TableCell>
-                  <TableCell className="text-center text-red-500">{closer.noShows}</TableCell>
+                  <TableCell className="text-center">{closer.liveCalls}</TableCell>
+                  <TableCell className="text-center">{closer.followUps}</TableCell>
                   <TableCell className="text-center text-green-500">{closer.paidInFulls}</TableCell>
                   <TableCell className="text-center">{closer.paymentPlans}</TableCell>
+                  <TableCell className="text-center">{closer.courseDownsells}</TableCell>
                   <TableCell className="text-right font-medium">
                     {formatCurrency(closer.totalContractedRevenue)}
                   </TableCell>
@@ -341,9 +364,11 @@ export function CloserStats() {
               <TableRow className="bg-muted/50 font-semibold">
                 <TableCell>Total</TableCell>
                 <TableCell className="text-center">{totals.bookedCalls}</TableCell>
-                <TableCell className="text-center text-red-500">{totals.noShows}</TableCell>
+                <TableCell className="text-center">{totals.liveCalls}</TableCell>
+                <TableCell className="text-center">{totals.followUps}</TableCell>
                 <TableCell className="text-center text-green-500">{totals.paidInFulls}</TableCell>
                 <TableCell className="text-center">{totals.paymentPlans}</TableCell>
+                <TableCell className="text-center">{totals.courseDownsells}</TableCell>
                 <TableCell className="text-right">
                   {formatCurrency(totals.totalContractedRevenue)}
                 </TableCell>
