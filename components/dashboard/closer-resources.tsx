@@ -38,6 +38,7 @@ import {
   Smartphone,
   Mail,
   DollarSign,
+  Info,
 } from "lucide-react"
 
 // Payment link placeholders - will be replaced with actual links
@@ -87,6 +88,10 @@ const STRIPE_LINKS: Record<number, string> = {
   11000: "https://buy.stripe.com/eVq7sL7a558Hfr7g48dQQ0F",
   12000: "https://buy.stripe.com/aFa9ATfGBat14MtcRWdQQ0G",
   13000: "#",
+}
+const PAYPAL_LINKS: Record<number, string> = {
+  10000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Y7r79",
+  12000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Z8v8E",
 }
 
 const MASTER_SALES_SHEET_URL =
@@ -214,9 +219,10 @@ interface PaymentSectionProps {
   bgColor: string
   borderColor: string
   sectionBg: string
+  amounts?: number[]
 }
 
-function PaymentSection({ number, title, icon, links, accentColor, bgColor, borderColor, sectionBg }: PaymentSectionProps) {
+function PaymentSection({ number, title, icon, links, accentColor, bgColor, borderColor, sectionBg, amounts }: PaymentSectionProps) {
   const [isOpen, setIsOpen] = useState(false)
 
   return (
@@ -241,7 +247,7 @@ function PaymentSection({ number, title, icon, links, accentColor, bgColor, bord
       {isOpen && (
         <div className="px-2 sm:px-4 pb-4">
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-            {PAYMENT_AMOUNTS.map((amount) => (
+            {(amounts || PAYMENT_AMOUNTS).map((amount) => (
               <PaymentLinkButton
                 key={amount}
                 amount={amount}
@@ -587,7 +593,7 @@ export function CloserResources() {
                   Payment Links
                 </CardTitle>
                 <CardDescription className="mt-1.5">
-                  Follow the sequence below (1 → 2 → 3) when processing payments
+                  Follow the sequence below (1 → 2 → 3 → 4) when processing payments
                 </CardDescription>
               </div>
               {paymentLinksOpen ? (
@@ -641,6 +647,21 @@ export function CloserResources() {
               borderColor="border-purple-200 dark:border-purple-900/30"
               sectionBg="bg-purple-50/50 dark:bg-purple-950/10"
             />
+
+            {/* 4. PayPal - Blue */}
+            <PaymentSection
+              number={4}
+              title="PayPal Payment Links"
+              icon={
+                <img src="/logos/paypal.svg" alt="PayPal" className="h-5 w-5 object-contain" />
+              }
+              links={PAYPAL_LINKS}
+              amounts={[10000, 12000]}
+              accentColor="text-blue-500"
+              bgColor="bg-blue-500/10"
+              borderColor="border-blue-200 dark:border-blue-900/30"
+              sectionBg="bg-blue-50/50 dark:bg-blue-950/10"
+            />
           </CardContent>
         )}
       </Card>
@@ -686,6 +707,43 @@ export function CloserResources() {
               </div>
               <CopyableText label="Email" value="info@thesalonsuitemodel.com" />
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* CreditKey / PayPal Requirements */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Info className="h-5 w-5" />
+            CreditKey / PayPal Requirements
+          </CardTitle>
+          <CardDescription>
+            Financing eligibility details for clients
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-lg border p-4 space-y-2">
+            <p className="font-semibold text-sm">CreditKey — Business Owners Only</p>
+            <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
+              <li>Must have EIN</li>
+              <li>No minimum time in business</li>
+              <li>Annual revenue — looking for $40k+. Anything less won&apos;t be approved</li>
+              <li>Will do soft pull on customer&apos;s credit score</li>
+              <li>Minimum score 600</li>
+              <li>Financing loan product</li>
+              <li>They don&apos;t ask for any docs</li>
+            </ul>
+          </div>
+          <div className="rounded-lg border p-4 space-y-2">
+            <p className="font-semibold text-sm">PayPal Card / Monthly Links</p>
+            <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
+              <li>$10k is the max</li>
+              <li>24 months max</li>
+              <li>Similar to getting a credit card</li>
+              <li>0% APR for 6 months</li>
+              <li>Typically see 640+ get approved</li>
+            </ul>
           </div>
         </CardContent>
       </Card>
