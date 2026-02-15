@@ -57,7 +57,7 @@ const FANBASIS_LINKS: Record<number, string> = {
   10000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/k2D4K",
   11000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/mqG4n",
   12000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/oZ74k",
-  13000: "#",
+  13000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/NOX0m",
 }
 const SHOPPAY_LINKS: Record<number, string> = {
   1000: "https://19pppm-wj.myshopify.com/products/salon-suite-mastermind-1000?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
