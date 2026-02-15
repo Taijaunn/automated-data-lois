@@ -73,7 +73,7 @@ const PLACEHOLDER_CLOSERS: CloserStats[] = [
     totalCashCollected: 0,
   },
   {
-    name: "To Be Determined",
+    name: "Paola",
     bookedCalls: 0,
     liveCalls: 0,
     followUps: 0,
