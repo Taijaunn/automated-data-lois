@@ -40,62 +40,14 @@ import {
   DollarSign,
   Info,
 } from "lucide-react"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
-// Payment link placeholders - will be replaced with actual links
-const PAYMENT_AMOUNTS = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000]
-
-const FANBASIS_LINKS: Record<number, string> = {
-  1000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/QkvpZ",
-  2000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/VvlMO",
-  3000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/XQnOo",
-  4000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Z8pQ8",
-  5000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/28OBW",
-  6000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/36OD9",
-  7000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/4640k",
-  8000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/08Oz3",
-  9000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/jYL4B",
-  10000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/k2D4K",
-  11000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/mqG4n",
-  12000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/oZ74k",
-  13000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/NOX0m",
-}
-const SHOPPAY_LINKS: Record<number, string> = {
-  1000: "https://19pppm-wj.myshopify.com/products/salon-suite-mastermind-1000?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  2000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  3000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-1?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  4000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-2?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  5000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-3?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  6000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-4?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  7000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-5?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  8000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-6?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  9000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-7?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  10000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-8?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  11000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-9?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-  12000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-10",
-  13000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-11",
-}
-const STRIPE_LINKS: Record<number, string> = {
-  1000: "https://buy.stripe.com/5kQ8wPgKFeJh2El3hmdQQ0v",
-  2000: "https://buy.stripe.com/4gM4gz3XT0Sra6N7xCdQQ0w",
-  3000: "https://buy.stripe.com/bJe28ramhfNla6N6tydQQ0x",
-  4000: "https://buy.stripe.com/dRm4gzamhgRpdiZ6tydQQ0y",
-  5000: "https://buy.stripe.com/dRm14n0LHfNl0wd6tydQQ0z",
-  6000: "https://buy.stripe.com/9B65kDcupfNlceV4lqdQQ0A",
-  7000: "https://buy.stripe.com/5kQ00jeCx58H7YF2didQQ0B",
-  8000: "https://buy.stripe.com/8x200jamhbx5diZdW0dQQ0C",
-  9000: "https://buy.stripe.com/3cIaEX66158H92J4lqdQQ0D",
-  10000: "https://buy.stripe.com/cNi7sL8e91Wven3cRWdQQ0E",
-  11000: "https://buy.stripe.com/eVq7sL7a558Hfr7g48dQQ0F",
-  12000: "https://buy.stripe.com/aFa9ATfGBat14MtcRWdQQ0G",
-  13000: "#",
-}
-const PAYPAL_LINKS: Record<number, string> = {
-  10000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Y7r79",
-  12000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Z8v8E",
-}
-
-const MASTER_SALES_SHEET_URL =
-  "https://docs.google.com/spreadsheets/d/1ksbvs1GOyyS_0HAVXlfF-JLr3a1gIN78z1GvjZpxoNw/edit?usp=sharing"
+const PAYMENT_AMOUNTS = CLIENT_CONFIG.paymentAmounts
+const FANBASIS_LINKS = CLIENT_CONFIG.fanbasisLinks
+const SHOPPAY_LINKS = CLIENT_CONFIG.shopPayLinks
+const STRIPE_LINKS = CLIENT_CONFIG.stripeLinks
+const PAYPAL_LINKS = CLIENT_CONFIG.paypalLinks
+const MASTER_SALES_SHEET_URL = CLIENT_CONFIG.masterSalesSheetUrl
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -288,7 +240,7 @@ export function CloserResources() {
     if (!contractType || !clientName || !clientEmail) return
     setIsSending(true)
     try {
-      await fetch("https://hooks.zapier.com/hooks/catch/10823980/uevfz2q/", {
+      await fetch(CLIENT_CONFIG.zapierWebhookUrl, {
         method: "POST",
         body: JSON.stringify({
           execution_date: `${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}-${new Date().getFullYear()}`,
@@ -567,7 +519,7 @@ export function CloserResources() {
               asChild
             >
               <a
-                href="https://form.fillout.com/t/6V3hQYCKPHus"
+                href={CLIENT_CONFIG.completedCallFormUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -656,7 +608,7 @@ export function CloserResources() {
                 <img src="/logos/paypal.svg" alt="PayPal" className="h-5 w-5 object-contain" />
               }
               links={PAYPAL_LINKS}
-              amounts={[10000, 12000]}
+              amounts={[...CLIENT_CONFIG.paypalAmounts]}
               accentColor="text-blue-500"
               bgColor="bg-blue-500/10"
               borderColor="border-blue-200 dark:border-blue-900/30"
@@ -684,11 +636,11 @@ export function CloserResources() {
               <Building2 className="h-4 w-4 text-muted-foreground" />
               <span className="font-semibold text-sm">ACH Wire Transfer</span>
             </div>
-            <CopyableText label="Name" value="The Salon Suite Model LLC" />
-            <CopyableText label="Address" value="1240 W Peachtree St, #1603 Atlanta, GA 30309" />
-            <CopyableText label="Account Number" value="687853880" />
-            <CopyableText label="Routing Number" value="021000021" />
-            <CopyableText label="Bank" value="Chase" />
+            <CopyableText label="Name" value={CLIENT_CONFIG.achDetails.name} />
+            <CopyableText label="Address" value={CLIENT_CONFIG.achDetails.address} />
+            <CopyableText label="Account Number" value={CLIENT_CONFIG.achDetails.accountNumber} />
+            <CopyableText label="Routing Number" value={CLIENT_CONFIG.achDetails.routingNumber} />
+            <CopyableText label="Bank" value={CLIENT_CONFIG.achDetails.bank} />
           </div>
 
           {/* CashApp & Zelle */}
@@ -698,14 +650,14 @@ export function CloserResources() {
                 <Smartphone className="h-4 w-4 text-muted-foreground" />
                 <span className="font-semibold text-sm">CashApp</span>
               </div>
-              <CopyableText label="Tag" value="$SalonSuiteModel" />
+              <CopyableText label="Tag" value={CLIENT_CONFIG.cashAppTag} />
             </div>
             <div className="rounded-lg border p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Mail className="h-4 w-4 text-muted-foreground" />
                 <span className="font-semibold text-sm">Zelle</span>
               </div>
-              <CopyableText label="Email" value="info@thesalonsuitemodel.com" />
+              <CopyableText label="Email" value={CLIENT_CONFIG.zelleEmail} />
             </div>
           </div>
         </CardContent>
@@ -726,23 +678,17 @@ export function CloserResources() {
           <div className="rounded-lg border p-4 space-y-2">
             <p className="font-semibold text-sm">CreditKey — Business Owners Only</p>
             <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
-              <li>Must have EIN</li>
-              <li>No minimum time in business</li>
-              <li>Annual revenue — looking for $40k+. Anything less won&apos;t be approved</li>
-              <li>Will do soft pull on customer&apos;s credit score</li>
-              <li>Minimum score 600</li>
-              <li>Financing loan product</li>
-              <li>They don&apos;t ask for any docs</li>
+              {CLIENT_CONFIG.creditKeyRequirements.map((req, i) => (
+                <li key={i}>{req}</li>
+              ))}
             </ul>
           </div>
           <div className="rounded-lg border p-4 space-y-2">
             <p className="font-semibold text-sm">PayPal Card / Monthly Links</p>
             <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
-              <li>$10k is the max</li>
-              <li>24 months max</li>
-              <li>Similar to getting a credit card</li>
-              <li>0% APR for 6 months</li>
-              <li>Typically see 640+ get approved</li>
+              {CLIENT_CONFIG.paypalRequirements.map((req, i) => (
+                <li key={i}>{req}</li>
+              ))}
             </ul>
           </div>
         </CardContent>

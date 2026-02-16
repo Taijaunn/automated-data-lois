@@ -16,8 +16,9 @@ import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Moon, Sun, Lock } from "lucide-react"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
-const CORRECT_PASSWORD = "5million"
+const CORRECT_PASSWORD = CLIENT_CONFIG.dashboardPassword
 const AUTH_KEY = "dashboard_authenticated"
 
 export default function Dashboard() {
@@ -72,7 +73,7 @@ export default function Dashboard() {
             <div className="p-3 rounded-full bg-muted">
               <Lock className="h-6 w-6 text-muted-foreground" />
             </div>
-            <h1 className="text-2xl font-semibold">Automated Data</h1>
+            <h1 className="text-2xl font-semibold">{CLIENT_CONFIG.dashboardTitle}</h1>
             <p className="text-sm text-muted-foreground">Enter password to continue</p>
           </div>
           <form onSubmit={handleLogin} className="space-y-4">

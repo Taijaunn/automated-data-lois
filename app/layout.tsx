@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { CLIENT_CONFIG } from "@/lib/client-config";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Automated Data - Dashboard",
+  title: `${CLIENT_CONFIG.dashboardTitle} - Dashboard`,
   description: "Internal business intelligence dashboard",
 };
 

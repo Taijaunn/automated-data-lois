@@ -32,6 +32,7 @@ import {
   Calendar,
   TrendingUp,
 } from "lucide-react"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
 interface SaleRecord {
   prospectName: string
@@ -79,7 +80,7 @@ function generateMonthOptions(): MonthOption[] {
 
   // Generate months from December 2025 to current month
   const currentDate = new Date(startMonth)
-  while (currentDate <= now || currentDate.getMonth() === now.getMonth()) {
+  while (currentDate.getFullYear() < now.getFullYear() || (currentDate.getFullYear() === now.getFullYear() && currentDate.getMonth() <= now.getMonth())) {
     const startDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
     startDate.setHours(0, 0, 0, 0)
 
@@ -295,7 +296,7 @@ export function DMSetterStats() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">DM Setter Stats</h2>
           <p className="text-sm text-muted-foreground">
-            Sales performance tracking for the Sway Feb Challenge
+            Sales performance tracking for the {CLIENT_CONFIG.salesSheetTab}
           </p>
         </div>
         <Button

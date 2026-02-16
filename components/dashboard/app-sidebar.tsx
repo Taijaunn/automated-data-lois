@@ -32,6 +32,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import type { LucideIcon } from "lucide-react"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
 interface NavSubItem {
   title: string
@@ -145,8 +146,8 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
   return (
     <Sidebar>
       <SidebarHeader className="border-b border-sidebar-border px-6 py-4">
-        <h1 className="text-lg font-semibold">Automated Data</h1>
-        <p className="text-xs text-muted-foreground">Internal Dashboard</p>
+        <h1 className="text-lg font-semibold">{CLIENT_CONFIG.dashboardTitle}</h1>
+        <p className="text-xs text-muted-foreground">{CLIENT_CONFIG.dashboardSubtitle}</p>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>

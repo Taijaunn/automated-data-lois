@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { CLIENT_CONFIG } from "./client-config";
 
 const SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"];
 
@@ -31,22 +32,10 @@ export async function getSalesSheetClient() {
 }
 
 // Product type mapping for normalization
-export const PRODUCT_TYPE_MAP: Record<string, string> = {
-  "Salon Suite Model": "Salon Suite Model",
-  "VIP Ticket": "VIP Tickets",
-  "VIP Ticket (Referral)": "VIP Tickets (Referral)",
-  "VIP Ticket (Afterpay)": "VIP Tickets (Afterpay)",
-  "VIP Ticket (Klarna)": "VIP Tickets (Klarna)",
-};
+export const PRODUCT_TYPE_MAP: Record<string, string> = CLIENT_CONFIG.productTypeMap;
 
 // All product types in display order
-export const PRODUCT_TYPES = [
-  "Salon Suite Model",
-  "VIP Tickets",
-  "VIP Tickets (Referral)",
-  "VIP Tickets (Afterpay)",
-  "VIP Tickets (Klarna)",
-];
+export const PRODUCT_TYPES = CLIENT_CONFIG.productTypes;
 
 export interface SaleRecord {
   prospectName: string;
@@ -179,7 +168,7 @@ export async function getDMSetterStats(
   // Columns: A=Prospect Name, B=Product Type, C=Proof Link, D=Sale Date, G=Revenue
   const response = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
-    range: "'Sway (Feb Challenge)'!A:G",
+    range: `'${CLIENT_CONFIG.salesSheetTab}'!A:G`,
   });
 
   const rows = response.data.values || [];
@@ -199,8 +188,8 @@ export async function getDMSetterStats(
     const saleDate = parseSheetDate(row[3]); // Column D (index 3)
 
     // Filter by date range if provided
-    if (startDate && endDate && saleDate) {
-      if (!isDateInRange(saleDate, startDate, endDate)) {
+    if (startDate && endDate) {
+      if (!saleDate || !isDateInRange(saleDate, startDate, endDate)) {
         continue;
       }
     }

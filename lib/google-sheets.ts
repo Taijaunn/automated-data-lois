@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { CLIENT_CONFIG } from "./client-config";
 
 const SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"];
 
@@ -239,15 +240,15 @@ export async function getWebinarSalesMetrics(
   const [bridgeSalesRes, ticketPurchasesRes, adSpendRes] = await Promise.all([
     sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "Bridgesales!A:F",
+      range: `'${CLIENT_CONFIG.sheetTabs.bridgeSales}'!A:F`,
     }),
     sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "Ticket Purchases!A:G",
+      range: `'${CLIENT_CONFIG.sheetTabs.ticketPurchases}'!A:G`,
     }),
     sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "Daily Ad Spend!A:D",
+      range: `'${CLIENT_CONFIG.sheetTabs.adSpend}'!A:D`,
     }),
   ]);
 
@@ -261,14 +262,14 @@ export async function getWebinarSalesMetrics(
 
   for (let i = 1; i < bridgeSalesRows.length; i++) {
     const row = bridgeSalesRows[i];
-    if (!row || !row[1]) continue; // Column B is date (index 1)
+    if (!row || !row[CLIENT_CONFIG.columnIndices.bridgeSalesDate]) continue;
 
-    const saleDate = parseSheetDate(row[1]);
+    const saleDate = parseSheetDate(row[CLIENT_CONFIG.columnIndices.bridgeSalesDate]);
     if (!saleDate) continue;
 
     // Check if sale is within the bridgesales window
     if (saleDate > prevWebinarEnd && saleDate <= currentWebinarEnd) {
-      bridgeSalesAmount += parseNumber(row[5]); // Column F (index 5)
+      bridgeSalesAmount += parseNumber(row[CLIENT_CONFIG.columnIndices.bridgeSalesAmount]);
       bridgeSalesCount++;
     }
   }
@@ -279,20 +280,19 @@ export async function getWebinarSalesMetrics(
 
   for (let i = 1; i < ticketPurchasesRows.length; i++) {
     const row = ticketPurchasesRows[i];
-    if (!row || !row[1]) continue; // Column B is date (index 1)
+    if (!row || !row[CLIENT_CONFIG.columnIndices.ticketPurchasesDate]) continue;
 
-    const purchaseDate = parseSheetDate(row[1]);
+    const purchaseDate = parseSheetDate(row[CLIENT_CONFIG.columnIndices.ticketPurchasesDate]);
     if (!purchaseDate) continue;
 
     // Check if purchase is on webinar day
     if (purchaseDate >= dayStart && purchaseDate <= dayEnd) {
-      ticketSalesAmount += parseNumber(row[6]); // Column G (index 6)
+      ticketSalesAmount += parseNumber(row[CLIENT_CONFIG.columnIndices.ticketPurchasesAmount]);
       ticketSalesCount++;
     }
   }
 
   // Calculate ad spend for the webinar period
-  // Column B is date (index 1), Column D is amount (index 3)
   let adSpend = 0;
 
   // Debug: Log the date range we're looking for
@@ -305,16 +305,16 @@ export async function getWebinarSalesMetrics(
 
   for (let i = 1; i < adSpendRows.length; i++) {
     const row = adSpendRows[i];
-    if (!row || !row[1]) continue; // Column B is date
+    if (!row || !row[CLIENT_CONFIG.columnIndices.adSpendDate]) continue;
 
-    const spendDate = parseSheetDate(row[1]);
+    const spendDate = parseSheetDate(row[CLIENT_CONFIG.columnIndices.adSpendDate]);
 
     // Debug: Log first few rows to see the date format
     if (i <= 3) {
       console.log(`Ad Spend Row ${i}:`, {
-        rawDate: row[1],
+        rawDate: row[CLIENT_CONFIG.columnIndices.adSpendDate],
         parsedDate: spendDate?.toISOString() || "null",
-        amount: row[3]
+        amount: row[CLIENT_CONFIG.columnIndices.adSpendAmount]
       });
     }
 
@@ -322,7 +322,7 @@ export async function getWebinarSalesMetrics(
 
     // Check if spend date is within the ad spend range
     if (isDateInRange(spendDate, adSpendRange.start, adSpendRange.end)) {
-      adSpend += parseNumber(row[3]); // Column D (index 3)
+      adSpend += parseNumber(row[CLIENT_CONFIG.columnIndices.adSpendAmount]);
     }
   }
 
@@ -343,36 +343,35 @@ export async function getChallengeStats(): Promise<ChallengeStats> {
   const [adSpendRes, registrantsRes, bridgeSalesRes, ticketPurchasesRes] = await Promise.all([
     sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "Daily Ad Spend!A:D",
+      range: `'${CLIENT_CONFIG.sheetTabs.adSpend}'!A:D`,
     }),
     sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "'Webinar Registrants'!A:Z",
+      range: `'${CLIENT_CONFIG.sheetTabs.registrants}'!A:Z`,
     }),
     sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "Bridgesales!A:F",
+      range: `'${CLIENT_CONFIG.sheetTabs.bridgeSales}'!A:F`,
     }),
     sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "Ticket Purchases!A:G",
+      range: `'${CLIENT_CONFIG.sheetTabs.ticketPurchases}'!A:G`,
     }),
   ]);
 
-  // Daily Ad Spend - sum Column D (index 3)
-  const totalAdSpend = sumColumn(adSpendRes.data.values, 3);
+  // Daily Ad Spend - sum amount column
+  const totalAdSpend = sumColumn(adSpendRes.data.values, CLIENT_CONFIG.columnIndices.adSpendAmount);
 
-  // Webinar Registrants - count rows excluding header
-  // Add 922 to account for registrants not in the sheet
-  const totalRegistrants = countRows(registrantsRes.data.values) + 922;
+  // Webinar Registrants - count rows excluding header + offset for registrants not in sheet
+  const totalRegistrants = countRows(registrantsRes.data.values) + CLIENT_CONFIG.registrantOffset;
 
-  // Bridge Sales - sum Column F (index 5)
-  const bridgeSales = sumColumn(bridgeSalesRes.data.values, 5);
+  // Bridge Sales - sum amount column
+  const bridgeSales = sumColumn(bridgeSalesRes.data.values, CLIENT_CONFIG.columnIndices.bridgeSalesAmount);
 
-  // Ticket Purchases - count for tickets sold, sum Column G (index 6) for revenue
+  // Ticket Purchases - count for tickets sold, sum amount column for revenue
   const ticketPurchasesRows = ticketPurchasesRes.data.values;
   const totalTicketsSold = countRows(ticketPurchasesRows);
-  const ticketSalesRevenue = sumColumn(ticketPurchasesRows, 6);
+  const ticketSalesRevenue = sumColumn(ticketPurchasesRows, CLIENT_CONFIG.columnIndices.ticketPurchasesAmount);
 
   // Calculate derived metrics
   const costPerRegistrant = totalRegistrants > 0 ? totalAdSpend / totalRegistrants : 0;

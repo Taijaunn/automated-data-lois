@@ -1,8 +1,9 @@
 import { ClientSecretCredential } from "@azure/identity";
 import { Client } from "@microsoft/microsoft-graph-client";
 import { TokenCredentialAuthenticationProvider } from "@microsoft/microsoft-graph-client/authProviders/azureTokenCredentials";
+import { CLIENT_CONFIG } from "./client-config";
 
-const MAILBOX = "challenge@thesalonsuitemodel.com";
+const MAILBOX = CLIENT_CONFIG.mailbox;
 
 function getGraphClient(): Client {
   const tenantId = process.env.MICROSOFT_TENANT_ID;

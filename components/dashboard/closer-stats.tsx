@@ -35,6 +35,7 @@ import {
   PhoneForwarded,
   BookOpen,
 } from "lucide-react"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
 interface CloserStats {
   name: string
@@ -49,41 +50,17 @@ interface CloserStats {
 }
 
 // Placeholder data - will be replaced with actual data source later
-const PLACEHOLDER_CLOSERS: CloserStats[] = [
-  {
-    name: "Malachi",
-    bookedCalls: 0,
-    liveCalls: 0,
-    followUps: 0,
-    paidInFulls: 0,
-    paymentPlans: 0,
-    courseDownsells: 0,
-    totalContractedRevenue: 0,
-    totalCashCollected: 0,
-  },
-  {
-    name: "Fairoza",
-    bookedCalls: 0,
-    liveCalls: 0,
-    followUps: 0,
-    paidInFulls: 0,
-    paymentPlans: 0,
-    courseDownsells: 0,
-    totalContractedRevenue: 0,
-    totalCashCollected: 0,
-  },
-  {
-    name: "Paola",
-    bookedCalls: 0,
-    liveCalls: 0,
-    followUps: 0,
-    paidInFulls: 0,
-    paymentPlans: 0,
-    courseDownsells: 0,
-    totalContractedRevenue: 0,
-    totalCashCollected: 0,
-  },
-]
+const PLACEHOLDER_CLOSERS: CloserStats[] = CLIENT_CONFIG.closerNames.map((name) => ({
+  name,
+  bookedCalls: 0,
+  liveCalls: 0,
+  followUps: 0,
+  paidInFulls: 0,
+  paymentPlans: 0,
+  courseDownsells: 0,
+  totalContractedRevenue: 0,
+  totalCashCollected: 0,
+}))
 
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat("en-US", {

@@ -23,6 +23,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
 interface LinkItem {
   label: string
@@ -31,38 +32,18 @@ interface LinkItem {
   icon: React.ReactNode
 }
 
-const challengeLinks: LinkItem[] = [
-  {
-    label: "Main Tickets Page",
-    url: "https://www.yourfirstsalonsuite.com",
-    description: "Primary landing page for ticket sales",
-    icon: <Globe className="h-4 w-4" />,
-  },
-  {
-    label: "VIP Ticket",
-    url: "https://www.yourfirstsalonsuite.com/go",
-    description: "Direct link to VIP ticket purchase",
-    icon: <Sparkles className="h-4 w-4" />,
-  },
-  {
-    label: "Stripe (Klarna)",
-    url: "https://buy.stripe.com/3cIdR92TP30zbaRg48dQQ0t",
-    description: "Klarna payment option via Stripe",
-    icon: <CreditCard className="h-4 w-4" />,
-  },
-  {
-    label: "Skool Community",
-    url: "https://www.skool.com/your-first-salon-suite-4678",
-    description: "Challenge community on Skool",
-    icon: <Users className="h-4 w-4" />,
-  },
-  {
-    label: "Thank You Page",
-    url: "https://yourfirstsalonsuite.com/order-confirmation-page",
-    description: "Post-purchase confirmation page",
-    icon: <CheckCircle className="h-4 w-4" />,
-  },
-]
+const ICON_MAP: Record<string, React.ReactNode> = {
+  globe: <Globe className="h-4 w-4" />,
+  sparkles: <Sparkles className="h-4 w-4" />,
+  creditCard: <CreditCard className="h-4 w-4" />,
+  users: <Users className="h-4 w-4" />,
+  checkCircle: <CheckCircle className="h-4 w-4" />,
+}
+
+const challengeLinks: LinkItem[] = CLIENT_CONFIG.challengeLinks.map((link) => ({
+  ...link,
+  icon: ICON_MAP[link.icon] || <Globe className="h-4 w-4" />,
+}))
 
 function LinkCard({ link }: { link: LinkItem }) {
   const [copied, setCopied] = useState(false)
@@ -143,12 +124,12 @@ export function ChallengeAssets() {
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-xl">Your First Salon Suite</CardTitle>
-              <CardDescription className="mt-1">5-Day Challenge</CardDescription>
+              <CardTitle className="text-xl">{CLIENT_CONFIG.challengeName}</CardTitle>
+              <CardDescription className="mt-1">{CLIENT_CONFIG.challengeDescription}</CardDescription>
             </div>
             <Badge variant="secondary" className="text-sm w-fit">
               <Calendar className="h-3 w-3 mr-1" />
-              Feb 16-20, 2026
+              {CLIENT_CONFIG.challengeDates}
             </Badge>
           </div>
         </CardHeader>
@@ -187,7 +168,7 @@ export function ChallengeAssets() {
               See all active ads for this page in Meta's public Ad Library
             </p>
             <a
-              href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=US&media_type=all&search_type=page&view_all_page_id=100687321910524"
+              href={CLIENT_CONFIG.facebookAdLibraryUrl}
               target="_blank"
               rel="noopener noreferrer"
             >

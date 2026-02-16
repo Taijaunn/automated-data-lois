@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Trophy, RefreshCw, AlertCircle, DollarSign, TrendingUp } from "lucide-react"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
 interface ChallengeStats {
   totalAdSpend: number
@@ -33,12 +34,10 @@ interface LeaderboardEntry {
 const fetcher = (url: string) => fetch(url).then((res) => res.json())
 
 // Pre-populated historical event data
-const HISTORICAL_EVENTS: LeaderboardEntry[] = [
-  { name: "6 Figure Salon Suite II", revenue: 2548853.69, isLive: false },
-  { name: "Start Your Salon Suite", revenue: 1810424.84, isLive: false },
-  { name: "6 Figure Salon Suite", revenue: 1521917.77, isLive: false },
-  { name: "Start Your Salon Suite II", revenue: 1279819.15, isLive: false },
-]
+const HISTORICAL_EVENTS: LeaderboardEntry[] = CLIENT_CONFIG.historicalEvents.map(e => ({
+  ...e,
+  isLive: false,
+}))
 
 function useAnimatedNumber(value: number, duration: number = 500): number {
   const [displayValue, setDisplayValue] = useState(value)
@@ -208,7 +207,7 @@ export function ChallengeLeaderboard() {
 
   // Create the live event entry
   const liveEvent: LeaderboardEntry = {
-    name: "Your First Salon Suite",
+    name: CLIENT_CONFIG.challengeName,
     revenue: liveRevenue,
     isLive: true,
   }

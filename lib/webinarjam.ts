@@ -1,7 +1,9 @@
+import { CLIENT_CONFIG } from "./client-config";
+
 const WEBINARJAM_API_BASE = "https://api.webinarjam.com/webinarjam";
 
 // Minimum webinar ID to show (filter out older webinars)
-const MIN_WEBINAR_ID = 80;
+const MIN_WEBINAR_ID = CLIENT_CONFIG.minWebinarId;
 
 // Simple in-memory cache for webinar stats
 // Past webinars don't change, so we can cache them indefinitely
@@ -102,8 +104,7 @@ function parseScheduleDate(schedules?: ScheduleObject[], webinarName?: string): 
       const month = parseInt(dateMatch[1], 10) - 1; // JS months are 0-indexed
       const day = parseInt(dateMatch[2], 10);
 
-      // All webinars ID > 80 are from 2026
-      const year = 2026;
+      const year = CLIENT_CONFIG.defaultWebinarYear;
 
       // Create the date at 7pm EST (webinar start time)
       const webinarDate = new Date(year, month, day, 19, 0, 0);

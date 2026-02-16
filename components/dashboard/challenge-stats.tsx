@@ -15,6 +15,7 @@ import {
   AlertCircle,
 } from "lucide-react"
 import { LiveFeedWidget } from "@/components/dashboard/live-feed-widget"
+import { CLIENT_CONFIG } from "@/lib/client-config"
 
 interface ChallengeStats {
   totalAdSpend: number
@@ -181,7 +182,7 @@ export function ChallengeStats() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Challenge Stats</h2>
           <p className="text-sm text-muted-foreground">
-            Campaign performance metrics for the Your First Salon Suite Challenge
+            Campaign performance metrics for the {CLIENT_CONFIG.challengeName} Challenge
           </p>
         </div>
         <Button
