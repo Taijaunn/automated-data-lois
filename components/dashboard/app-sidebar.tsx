@@ -59,26 +59,36 @@ const navItems: NavItem[] = [
     title: "Webinar Stats",
     icon: Video,
     id: "webinar",
+    disabled: true,
+    badge: "Coming Soon",
   },
   {
     title: "Live Feed",
     icon: Radio,
     id: "feed",
+    disabled: true,
+    badge: "Coming Soon",
   },
   {
     title: "Challenge Assets",
     icon: FolderOpen,
     id: "assets",
+    disabled: true,
+    badge: "Coming Soon",
   },
   {
     title: "Support Email",
     icon: Inbox,
     id: "email",
+    disabled: true,
+    badge: "Coming Soon",
   },
   {
     title: "Sales Team",
     icon: TrendingUp,
     id: "sales",
+    disabled: true,
+    badge: "Coming Soon",
     children: [
       {
         title: "DM Setter Stats",
@@ -156,8 +166,8 @@ export function AppSidebar({ activeView, onViewChange }: AppSidebarProps) {
             <SidebarMenu>
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.id}>
-                  {item.children ? (
-                    // Parent with children - collapsible
+                  {item.children && !item.disabled ? (
+                    // Parent with children - collapsible (only when not disabled)
                     <>
                       <SidebarMenuButton
                         onClick={() => toggleSection(item.id)}

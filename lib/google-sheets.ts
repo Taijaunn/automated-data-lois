@@ -336,40 +336,45 @@ export async function getWebinarSalesMetrics(
   };
 }
 
+// Safely fetch a sheet range, returning empty array if the tab doesn't exist
+async function safeGetValues(
+  sheets: Awaited<ReturnType<typeof getGoogleSheetsClient>>["sheets"],
+  sheetId: string,
+  range: string
+): Promise<unknown[][] | null | undefined> {
+  try {
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range,
+    });
+    return res.data.values;
+  } catch {
+    // Tab doesn't exist yet or is empty — return empty
+    return undefined;
+  }
+}
+
 export async function getChallengeStats(): Promise<ChallengeStats> {
   const { sheets, sheetId } = await getGoogleSheetsClient();
 
-  // Fetch data from all tabs in parallel
-  const [adSpendRes, registrantsRes, bridgeSalesRes, ticketPurchasesRes] = await Promise.all([
-    sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: `'${CLIENT_CONFIG.sheetTabs.adSpend}'!A:D`,
-    }),
-    sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: `'${CLIENT_CONFIG.sheetTabs.registrants}'!A:Z`,
-    }),
-    sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: `'${CLIENT_CONFIG.sheetTabs.bridgeSales}'!A:F`,
-    }),
-    sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: `'${CLIENT_CONFIG.sheetTabs.ticketPurchases}'!A:G`,
-    }),
+  // Fetch data from all tabs in parallel (gracefully handles missing tabs)
+  const [adSpendRows, registrantsRows, bridgeSalesRows, ticketPurchasesRows] = await Promise.all([
+    safeGetValues(sheets, sheetId, `'${CLIENT_CONFIG.sheetTabs.adSpend}'!A:D`),
+    safeGetValues(sheets, sheetId, `'${CLIENT_CONFIG.sheetTabs.registrants}'!A:Z`),
+    safeGetValues(sheets, sheetId, `'${CLIENT_CONFIG.sheetTabs.bridgeSales}'!A:F`),
+    safeGetValues(sheets, sheetId, `'${CLIENT_CONFIG.sheetTabs.ticketPurchases}'!A:G`),
   ]);
 
   // Daily Ad Spend - sum amount column
-  const totalAdSpend = sumColumn(adSpendRes.data.values, CLIENT_CONFIG.columnIndices.adSpendAmount);
+  const totalAdSpend = sumColumn(adSpendRows, CLIENT_CONFIG.columnIndices.adSpendAmount);
 
   // Webinar Registrants - count rows excluding header + offset for registrants not in sheet
-  const totalRegistrants = countRows(registrantsRes.data.values) + CLIENT_CONFIG.registrantOffset;
+  const totalRegistrants = countRows(registrantsRows) + CLIENT_CONFIG.registrantOffset;
 
   // Bridge Sales - sum amount column
-  const bridgeSales = sumColumn(bridgeSalesRes.data.values, CLIENT_CONFIG.columnIndices.bridgeSalesAmount);
+  const bridgeSales = sumColumn(bridgeSalesRows, CLIENT_CONFIG.columnIndices.bridgeSalesAmount);
 
   // Ticket Purchases - count for tickets sold, sum amount column for revenue
-  const ticketPurchasesRows = ticketPurchasesRes.data.values;
   const totalTicketsSold = countRows(ticketPurchasesRows);
   const ticketSalesRevenue = sumColumn(ticketPurchasesRows, CLIENT_CONFIG.columnIndices.ticketPurchasesAmount);
 

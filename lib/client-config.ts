@@ -11,14 +11,14 @@
 export const CLIENT_CONFIG = {
   // === BRANDING ===
   dashboardTitle: "Automated Data",
-  dashboardSubtitle: "Internal Dashboard",
-  dashboardPassword: "5million",
+  dashboardSubtitle: "Bedside2Bank Challenge Dashboard",
+  dashboardPassword: "1million",
 
   // === EMAIL ===
-  mailbox: "challenge@thesalonsuitemodel.com",
+  mailbox: "TODO_SUPPORT_EMAIL@bedside2bank.com", // TODO: Update with actual support email
 
   // === GOOGLE SHEETS STRUCTURE ===
-  registrantOffset: 922,
+  registrantOffset: 0, // TODO: Update with actual registrant offset if needed
   sheetTabs: {
     adSpend: "Daily Ad Spend",
     registrants: "Webinar Registrants",
@@ -35,16 +35,18 @@ export const CLIENT_CONFIG = {
   },
 
   // === SALES SHEET ===
-  salesSheetTab: "Sway (Feb Challenge)",
+  salesSheetTab: "TODO (Mar Challenge)", // TODO: Update with actual sales sheet tab name
   productTypeMap: {
-    "Salon Suite Model": "Salon Suite Model",
+    // TODO: Update with Bedside2Bank product types
+    "Bedside2Bank Program": "Bedside2Bank Program",
     "VIP Ticket": "VIP Tickets",
     "VIP Ticket (Referral)": "VIP Tickets (Referral)",
     "VIP Ticket (Afterpay)": "VIP Tickets (Afterpay)",
     "VIP Ticket (Klarna)": "VIP Tickets (Klarna)",
   } as Record<string, string>,
   productTypes: [
-    "Salon Suite Model",
+    // TODO: Update with Bedside2Bank product types
+    "Bedside2Bank Program",
     "VIP Tickets",
     "VIP Tickets (Referral)",
     "VIP Tickets (Afterpay)",
@@ -56,37 +58,37 @@ export const CLIENT_CONFIG = {
   defaultWebinarYear: 2026,
 
   // === CHALLENGE INFO ===
-  challengeName: "Your First Salon Suite",
-  challengeDates: "Feb 16-20, 2026",
+  challengeName: "Bedside2Bank Challenge",
+  challengeDates: "Mar 23-27, 2026",
   challengeDescription: "5-Day Challenge",
   challengeLinks: [
     {
-      label: "Main Tickets Page",
-      url: "https://www.yourfirstsalonsuite.com",
-      description: "Primary landing page for ticket sales",
+      label: "Challenge Website",
+      url: "#", // TODO: Add challenge website URL
+      description: "Primary landing page for the challenge",
       icon: "globe" as const,
     },
     {
-      label: "VIP Ticket",
-      url: "https://www.yourfirstsalonsuite.com/go",
-      description: "Direct link to VIP ticket purchase",
+      label: "Sales Page",
+      url: "#", // TODO: Add sales page URL
+      description: "Direct link to sales page",
       icon: "sparkles" as const,
     },
     {
       label: "Stripe (Klarna)",
-      url: "https://buy.stripe.com/3cIdR92TP30zbaRg48dQQ0t",
+      url: "#", // TODO: Add Stripe/Klarna payment link
       description: "Klarna payment option via Stripe",
       icon: "creditCard" as const,
     },
     {
-      label: "Skool Community",
-      url: "https://www.skool.com/your-first-salon-suite-4678",
-      description: "Challenge community on Skool",
+      label: "Community",
+      url: "#", // TODO: Add community URL (Skool, Facebook Group, etc.)
+      description: "Challenge community",
       icon: "users" as const,
     },
     {
       label: "Thank You Page",
-      url: "https://yourfirstsalonsuite.com/order-confirmation-page",
+      url: "#", // TODO: Add thank you / order confirmation page URL
       description: "Post-purchase confirmation page",
       icon: "checkCircle" as const,
     },
@@ -94,77 +96,79 @@ export const CLIENT_CONFIG = {
 
   // === LEADERBOARD ===
   historicalEvents: [
-    { name: "6 Figure Salon Suite II", revenue: 2548853.69 },
-    { name: "Start Your Salon Suite", revenue: 1810424.84 },
-    { name: "6 Figure Salon Suite", revenue: 1521917.77 },
-    { name: "Start Your Salon Suite II", revenue: 1279819.15 },
-  ],
+    // TODO: Add Bedside2Bank historical events
+    // { name: "Event Name", revenue: 0 },
+  ] as Array<{ name: string; revenue: number }>,
 
   // === CLOSER RESOURCES ===
   paymentAmounts: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000],
   fanbasisLinks: {
-    1000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/QkvpZ",
-    2000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/VvlMO",
-    3000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/XQnOo",
-    4000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Z8pQ8",
-    5000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/28OBW",
-    6000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/36OD9",
-    7000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/4640k",
-    8000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/08Oz3",
-    9000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/jYL4B",
-    10000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/k2D4K",
-    11000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/mqG4n",
-    12000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/oZ74k",
-    13000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/NOX0m",
+    // TODO: Add Bedside2Bank Fanbasis payment links
+    1000: "#",
+    2000: "#",
+    3000: "#",
+    4000: "#",
+    5000: "#",
+    6000: "#",
+    7000: "#",
+    8000: "#",
+    9000: "#",
+    10000: "#",
+    11000: "#",
+    12000: "#",
+    13000: "#",
   } as Record<number, string>,
   shopPayLinks: {
-    1000: "https://19pppm-wj.myshopify.com/products/salon-suite-mastermind-1000?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    2000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    3000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-1?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    4000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-2?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    5000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-3?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    6000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-4?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    7000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-5?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    8000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-6?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    9000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-7?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    10000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-8?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    11000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-9?utm_source=copyToPasteBoard&utm_medium=product-links&utm_content=web",
-    12000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-10",
-    13000: "https://19pppm-wj.myshopify.com/products/yfss-salon-suite-mastermind-11",
+    // TODO: Add Bedside2Bank Shopify payment links
+    1000: "#",
+    2000: "#",
+    3000: "#",
+    4000: "#",
+    5000: "#",
+    6000: "#",
+    7000: "#",
+    8000: "#",
+    9000: "#",
+    10000: "#",
+    11000: "#",
+    12000: "#",
+    13000: "#",
   } as Record<number, string>,
   stripeLinks: {
-    1000: "https://buy.stripe.com/5kQ8wPgKFeJh2El3hmdQQ0v",
-    2000: "https://buy.stripe.com/4gM4gz3XT0Sra6N7xCdQQ0w",
-    3000: "https://buy.stripe.com/bJe28ramhfNla6N6tydQQ0x",
-    4000: "https://buy.stripe.com/dRm4gzamhgRpdiZ6tydQQ0y",
-    5000: "https://buy.stripe.com/dRm14n0LHfNl0wd6tydQQ0z",
-    6000: "https://buy.stripe.com/9B65kDcupfNlceV4lqdQQ0A",
-    7000: "https://buy.stripe.com/5kQ00jeCx58H7YF2didQQ0B",
-    8000: "https://buy.stripe.com/8x200jamhbx5diZdW0dQQ0C",
-    9000: "https://buy.stripe.com/3cIaEX66158H92J4lqdQQ0D",
-    10000: "https://buy.stripe.com/cNi7sL8e91Wven3cRWdQQ0E",
-    11000: "https://buy.stripe.com/eVq7sL7a558Hfr7g48dQQ0F",
-    12000: "https://buy.stripe.com/aFa9ATfGBat14MtcRWdQQ0G",
+    // TODO: Add Bedside2Bank Stripe payment links
+    1000: "#",
+    2000: "#",
+    3000: "#",
+    4000: "#",
+    5000: "#",
+    6000: "#",
+    7000: "#",
+    8000: "#",
+    9000: "#",
+    10000: "#",
+    11000: "#",
+    12000: "#",
     13000: "#",
   } as Record<number, string>,
   paypalLinks: {
-    10000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Y7r79",
-    12000: "https://www.fanbasis.com/agency-checkout/TheSalonSuiteModel/Z8v8E",
+    // TODO: Add Bedside2Bank PayPal links
+    10000: "#",
+    12000: "#",
   } as Record<number, string>,
   paypalAmounts: [10000, 12000],
-  masterSalesSheetUrl:
-    "https://docs.google.com/spreadsheets/d/1ksbvs1GOyyS_0HAVXlfF-JLr3a1gIN78z1GvjZpxoNw/edit?usp=sharing",
-  zapierWebhookUrl: "https://hooks.zapier.com/hooks/catch/10823980/uevfz2q/",
-  completedCallFormUrl: "https://form.fillout.com/t/6V3hQYCKPHus",
+  masterSalesSheetUrl: "#", // TODO: Add Bedside2Bank master sales sheet URL
+  zapierWebhookUrl: "#", // TODO: Add Bedside2Bank Zapier webhook URL
+  completedCallFormUrl: "#", // TODO: Add Bedside2Bank completed call form URL
   achDetails: {
-    name: "The Salon Suite Model LLC",
-    address: "1240 W Peachtree St, #1603 Atlanta, GA 30309",
-    accountNumber: "687853880",
-    routingNumber: "021000021",
-    bank: "Chase",
+    // TODO: Update with Bedside2Bank ACH/bank details
+    name: "TODO_BUSINESS_NAME",
+    address: "TODO_BUSINESS_ADDRESS",
+    accountNumber: "TODO_ACCOUNT_NUMBER",
+    routingNumber: "TODO_ROUTING_NUMBER",
+    bank: "TODO_BANK_NAME",
   },
-  cashAppTag: "$SalonSuiteModel",
-  zelleEmail: "info@thesalonsuitemodel.com",
+  cashAppTag: "#", // TODO: Add Bedside2Bank Cash App tag
+  zelleEmail: "#", // TODO: Add Bedside2Bank Zelle email
   creditKeyRequirements: [
     "Must have EIN",
     "No minimum time in business",
@@ -183,9 +187,8 @@ export const CLIENT_CONFIG = {
   ],
 
   // === ADS ===
-  facebookAdLibraryUrl:
-    "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=US&media_type=all&search_type=page&view_all_page_id=100687321910524",
+  facebookAdLibraryUrl: "#", // TODO: Add Bedside2Bank Facebook Ad Library URL
 
   // === CLOSER STATS ===
-  closerNames: ["Malachi", "Fairoza", "Paola"],
+  closerNames: [] as string[], // TODO: Add Bedside2Bank closer team names
 } as const;
