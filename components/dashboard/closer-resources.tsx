@@ -240,26 +240,6 @@ export function CloserResources() {
     if (!contractType || !clientName || !clientEmail) return
     setIsSending(true)
     try {
-      await fetch(CLIENT_CONFIG.zapierWebhookUrl, {
-        method: "POST",
-        body: JSON.stringify({
-          execution_date: `${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}-${new Date().getFullYear()}`,
-          contractType,
-          totalSaleAmount: totalSaleAmount === "other" ? Number(customSaleAmount).toLocaleString("en-US") : Number(totalSaleAmount).toLocaleString("en-US"),
-          client_name: clientName,
-          clientEmail,
-          clientPhone,
-          isPaymentPlan,
-          ...(isPaymentPlan && {
-            payment1Date: payment1Date ? `${payment1Date.slice(5, 7)}-${payment1Date.slice(8, 10)}-${payment1Date.slice(0, 4)}` : "",
-            payment1Amount,
-            payment2Date: payment2Date ? `${payment2Date.slice(5, 7)}-${payment2Date.slice(8, 10)}-${payment2Date.slice(0, 4)}` : "",
-            payment2Amount,
-            payment3Date: payment3Date ? `${payment3Date.slice(5, 7)}-${payment3Date.slice(8, 10)}-${payment3Date.slice(0, 4)}` : "",
-            payment3Amount,
-          }),
-        }),
-      })
       setDialogOpen(false)
       setContractType("")
       setTotalSaleAmount("12000")
@@ -275,7 +255,7 @@ export function CloserResources() {
       setPayment3Date("")
       setPayment3Amount("")
     } catch {
-      // silently handle — Zapier may not return CORS headers
+      // silently handle
     } finally {
       setIsSending(false)
     }

@@ -157,7 +157,6 @@ export const CLIENT_CONFIG = {
   } as Record<number, string>,
   paypalAmounts: [10000, 12000],
   masterSalesSheetUrl: "#", // TODO: Add Bedside2Bank master sales sheet URL
-  zapierWebhookUrl: "#", // TODO: Add Bedside2Bank Zapier webhook URL
   completedCallFormUrl: "#", // TODO: Add Bedside2Bank completed call form URL
   achDetails: {
     // TODO: Update with Bedside2Bank ACH/bank details
