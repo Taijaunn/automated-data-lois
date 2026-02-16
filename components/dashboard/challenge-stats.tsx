@@ -182,7 +182,7 @@ export function ChallengeStats() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Challenge Stats</h2>
           <p className="text-sm text-muted-foreground">
-            Campaign performance metrics for the {CLIENT_CONFIG.challengeName} Challenge
+            Campaign performance metrics for the {CLIENT_CONFIG.challengeName}
           </p>
         </div>
         <Button
